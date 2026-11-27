@@ -7,7 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Style;
 
 class EmojiReplacerTest {
 
@@ -42,9 +47,9 @@ class EmojiReplacerTest {
     }
 
     @Test
-    void replaceSubstitutesKnownShortcodeWithTrieMapping() {
+    void replaceSubstitutesKnownShortcodeWithTrieMappingAndDedicatedEmojiFont() {
         EmojiTrie trie = new EmojiTrie();
-        String pua = Character.toString(0xF0000);
+        String pua = Character.toString(EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT);
         trie.insert(":aga:", pua);
 
         Component text = Component.literal("Look at this :aga: emoji!");
@@ -52,6 +57,21 @@ class EmojiReplacerTest {
 
         assertNotNull(replaced);
         assertEquals("Look at this " + pua + " emoji!", replaced.getString());
+
+        record StyledSpan(String text, FontDescription font) {}
+        List<StyledSpan> spans = new ArrayList<>();
+        replaced.visit((style, str) -> {
+            spans.add(new StyledSpan(str, style.getFont()));
+            return Optional.empty();
+        }, Style.EMPTY);
+
+        assertEquals(3, spans.size());
+        assertEquals(FontDescription.DEFAULT, spans.get(0).font());
+        assertEquals("Look at this ", spans.get(0).text());
+        assertEquals(EmojiFeature.EMOJI_FONT, spans.get(1).font());
+        assertEquals(pua, spans.get(1).text());
+        assertEquals(FontDescription.DEFAULT, spans.get(2).font());
+        assertEquals(" emoji!", spans.get(2).text());
     }
 
     @Test
@@ -69,7 +89,7 @@ class EmojiReplacerTest {
     @Test
     void replaceHandlesAdjacentAndConsecutiveColons() {
         EmojiTrie trie = new EmojiTrie();
-        String pua = Character.toString(0xF0000);
+        String pua = Character.toString(EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT);
         trie.insert(":aga:", pua);
 
         Component adjacent = Component.literal("::aga:");

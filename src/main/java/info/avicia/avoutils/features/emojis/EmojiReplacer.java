@@ -102,7 +102,9 @@ public class EmojiReplacer {
                         }
 
                         String emojiName = text.substring(i + 1, end);
-                        Style emojiStyle = parentStyle.withColor(EMOJI_COLOR)
+                        Style emojiStyle = parentStyle
+                                .withFont(EmojiFeature.EMOJI_FONT)
+                                .withColor(EMOJI_COLOR)
                                 .withHoverEvent(EmojiTooltipHelper.createEmojiHover(replacement, emojiName));
                         root.append(Component.literal(replacement).setStyle(emojiStyle));
 

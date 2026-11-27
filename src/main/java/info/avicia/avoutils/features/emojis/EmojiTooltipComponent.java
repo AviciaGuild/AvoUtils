@@ -5,6 +5,8 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.util.CommonColors;
 import org.joml.Matrix3x2fStack;
 
@@ -63,9 +65,11 @@ public class EmojiTooltipComponent implements ClientTooltipComponent {
             return;
         }
 
-        float emojiFontWidth = Math.max(1, textRenderer.width(emojiChar));
+        Component emojiComponent = Component.literal(emojiChar)
+                .withStyle(Style.EMPTY.withFont(EmojiFeature.EMOJI_FONT));
+        float emojiFontWidth = Math.max(1, textRenderer.width(emojiComponent));
         int codePoint = emojiChar.codePointAt(0);
-        boolean isTwemoji = codePoint < 0xF0000;
+        boolean isTwemoji = codePoint < EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT;
         float baseHeight = isTwemoji ? 9.0f : 8.0f;
         int localYOffset = isTwemoji ? 1 : 0;
 
@@ -81,7 +85,7 @@ public class EmojiTooltipComponent implements ClientTooltipComponent {
         try {
             matrices.translate(emojiX, emojiY);
             matrices.scale(scale, scale);
-            context.drawString(textRenderer, emojiChar, 0, localYOffset, CommonColors.WHITE, false);
+            context.drawString(textRenderer, emojiComponent, 0, localYOffset, CommonColors.WHITE, false);
         } finally {
             matrices.popMatrix();
         }

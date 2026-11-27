@@ -81,7 +81,7 @@ class EmojiFeatureTest {
         ModConfig config = new ModConfig();
         feature.setConfig(config);
 
-        int baseCp = 0xF0000;
+        int baseCp = EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT;
         AnimationMeta meta = new AnimationMeta(baseCp, new int[]{100, 100});
         feature.getAnimatedEmojis().put(baseCp, meta);
 
@@ -102,7 +102,7 @@ class EmojiFeatureTest {
         config.emojiEnabled = true;
         feature.setConfig(config);
 
-        int baseCp = 0xF0010;
+        int baseCp = EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT + 0x10;
         AnimationMeta meta = new AnimationMeta(baseCp, new int[]{100, 100, 100});
         feature.getAnimatedEmojis().put(baseCp, meta);
 
@@ -110,17 +110,17 @@ class EmojiFeatureTest {
         assertTrue(activeCp >= baseCp && activeCp <= baseCp + 2);
 
         // Non-animated codepoints pass through unchanged
-        int nonAnimated = 0xF0050;
+        int nonAnimated = EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT + 0x50;
         assertEquals(nonAnimated, feature.getAnimatedFrameCodePoint(nonAnimated));
     }
 
     @Test
-    void writeFontJsonEmitsMultiRowCharsForAnimatedEmotes() throws IOException {
+    void writeFontJsonWritesDedicatedEmojiFontAndDeletesLegacyDefaultJson() throws IOException {
         TwemojiManager twemojiManager = new TwemojiManager(tempDir, 75);
         EmojiFeature feature = new EmojiFeature(twemojiManager, tempDir, 75);
 
-        int staticCp = 0xF0000;
-        int animCp = 0xF0001;
+        int staticCp = EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT;
+        int animCp = EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT + 1;
 
         feature.getCustomEmojis().put(":static:", Character.toString(staticCp));
         feature.getCustomEmojis().put(":party:", Character.toString(animCp));
@@ -129,11 +129,23 @@ class EmojiFeatureTest {
         AnimationMeta animMeta = new AnimationMeta(animCp, new int[]{50, 50, 50});
         feature.getAnimatedEmojis().put(animCp, animMeta);
 
+        // Pre-seed a legacy assets/minecraft/font/default.json from an older install
+        Path legacyDefaultPath = tempDir.resolve(EmojiPackWriter.LEGACY_DEFAULT_FONT_JSON_PATH);
+        Files.createDirectories(legacyDefaultPath.getParent());
+        Files.writeString(legacyDefaultPath, "{\"providers\":[]}", StandardCharsets.UTF_8);
+
         boolean changed = feature.writeFontJsonForTesting();
         assertTrue(changed);
+        assertFalse(Files.exists(legacyDefaultPath));
 
-        Path fontJsonPath = tempDir.resolve("assets/minecraft/font/default.json");
+        Path fontJsonPath = tempDir.resolve(EmojiPackWriter.EMOJI_FONT_JSON_PATH);
         assertTrue(Files.exists(fontJsonPath));
+
+        // Writing again with no changes returns false, unless a legacy default.json reappears
+        assertFalse(feature.writeFontJsonForTesting());
+        Files.writeString(legacyDefaultPath, "{\"providers\":[]}", StandardCharsets.UTF_8);
+        assertTrue(feature.writeFontJsonForTesting());
+        assertFalse(Files.exists(legacyDefaultPath));
 
         String json = Files.readString(fontJsonPath, StandardCharsets.UTF_8);
         FontConfig parsed = new Gson().fromJson(json, FontConfig.class);

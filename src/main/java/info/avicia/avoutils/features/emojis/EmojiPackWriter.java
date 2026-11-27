@@ -23,6 +23,9 @@ import java.util.regex.Pattern;
 
 /** Writes the emoji resource pack: its pack.mcmeta, and the font JSON that maps code points to emoji images. */
 final class EmojiPackWriter {
+    static final String EMOJI_FONT_JSON_PATH = "assets/avoutils/font/emojis.json";
+    static final String LEGACY_DEFAULT_FONT_JSON_PATH = "assets/minecraft/font/default.json";
+
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Pattern SAFE_NAME_PATTERN = Pattern.compile("[^a-zA-Z0-9_.-]");
 
@@ -61,10 +64,13 @@ final class EmojiPackWriter {
 
     boolean writeFontJson(Map<String, String> customEmojis, Map<Integer, AnimationMeta> animatedEmojis,
                           TwemojiManager twemojiManager) throws IOException {
-        Path defaultFontPath = packDir.resolve("assets/minecraft/font/default.json");
-        Files.createDirectories(defaultFontPath.getParent());
+        Path emojiFontPath = packDir.resolve(EMOJI_FONT_JSON_PATH);
+        Files.createDirectories(emojiFontPath.getParent());
 
-        FontConfig defaultFontConfig = new FontConfig();
+        // Remove legacy minecraft:default override written by earlier versions.
+        boolean removedLegacy = Files.deleteIfExists(packDir.resolve(LEGACY_DEFAULT_FONT_JSON_PATH));
+
+        FontConfig emojiFontConfig = new FontConfig();
 
         synchronized (customEmojis) {
             List<Map.Entry<String, String>> sortedEntries = new ArrayList<>(customEmojis.entrySet());
@@ -88,22 +94,22 @@ final class EmojiPackWriter {
                 } else {
                     provider.chars.add(unicodeStr);
                 }
-                defaultFontConfig.providers.add(provider);
+                emojiFontConfig.providers.add(provider);
             }
         }
 
         FontConfig standardConfig = twemojiManager.standardFontConfig;
         if (standardConfig != null && standardConfig.providers != null) {
             for (FontProvider prov : standardConfig.providers) {
-                FontProvider defaultProv = new FontProvider();
-                defaultProv.type = prov.type;
-                defaultProv.file = prov.file;
-                defaultProv.ascent = prov.ascent;
-                defaultProv.height = prov.height;
+                FontProvider emojiProv = new FontProvider();
+                emojiProv.type = prov.type;
+                emojiProv.file = prov.file;
+                emojiProv.ascent = prov.ascent;
+                emojiProv.height = prov.height;
 
                 Map<Integer, String> charToPua = twemojiManager.standardCharToPua;
                 for (String row : prov.chars) {
-                    StringBuilder sbDefault = new StringBuilder();
+                    StringBuilder sbEmoji = new StringBuilder();
                     int i = 0;
                     while (i < row.length()) {
                         int codePoint = row.codePointAt(i);
@@ -111,26 +117,26 @@ final class EmojiPackWriter {
                         if (codePoint > 32) {
                             String puaStr = charToPua.get(codePoint);
                             if (puaStr != null) {
-                                sbDefault.append(puaStr);
+                                sbEmoji.append(puaStr);
                             } else {
-                                sbDefault.append('\u0000');
+                                sbEmoji.append('\u0000');
                             }
                         } else {
-                            sbDefault.append(row, i, i + charCount);
+                            sbEmoji.append(row, i, i + charCount);
                         }
                         i += charCount;
                     }
-                    defaultProv.chars.add(sbDefault.toString());
+                    emojiProv.chars.add(sbEmoji.toString());
                 }
-                defaultFontConfig.providers.add(defaultProv);
+                emojiFontConfig.providers.add(emojiProv);
             }
         }
 
-        String newJson = GSON.toJson(defaultFontConfig);
+        String newJson = GSON.toJson(emojiFontConfig);
         boolean contentChanged = true;
-        if (Files.exists(defaultFontPath)) {
+        if (Files.exists(emojiFontPath)) {
             try {
-                String existing = Files.readString(defaultFontPath, StandardCharsets.UTF_8);
+                String existing = Files.readString(emojiFontPath, StandardCharsets.UTF_8);
                 if (existing.equals(newJson)) {
                     contentChanged = false;
                 }
@@ -139,10 +145,10 @@ final class EmojiPackWriter {
         }
 
         if (contentChanged) {
-            Path tempPath = defaultFontPath.resolveSibling("default.json.tmp");
+            Path tempPath = emojiFontPath.resolveSibling("emojis.json.tmp");
             try {
                 Files.writeString(tempPath, newJson, StandardCharsets.UTF_8);
-                Files.move(tempPath, defaultFontPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tempPath, emojiFontPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } finally {
                 try {
                     Files.deleteIfExists(tempPath);
@@ -150,7 +156,7 @@ final class EmojiPackWriter {
                 }
             }
         }
-        return contentChanged;
+        return contentChanged || removedLegacy;
     }
 
     /*

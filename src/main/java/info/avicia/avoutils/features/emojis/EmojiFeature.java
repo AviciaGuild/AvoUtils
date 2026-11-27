@@ -16,6 +16,8 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -31,6 +33,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
 
 public class EmojiFeature implements AvoFeature {
+    public static final FontDescription EMOJI_FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath(AvoUtilsMod.MOD_ID, "emojis"));
+    public static final int CUSTOM_EMOJI_BASE_CODEPOINT = 0xF0000;
+
     private final TwemojiManager twemojiManager;
     private final EmojiPackWriter packWriter;
     private final EmojiDownloader downloader;
@@ -301,7 +306,7 @@ public class EmojiFeature implements AvoFeature {
     private void useCustomEmojis(List<String> sortedNames) {
         Map<String, String> newCustomEmojis = new HashMap<>();
         Map<Integer, AnimationMeta> newAnimatedEmojis = new HashMap<>();
-        int currentCodePoint = 0xF0000;
+        int currentCodePoint = CUSTOM_EMOJI_BASE_CODEPOINT;
         for (String name : sortedNames) {
             newCustomEmojis.put(":" + name + ":", Character.toString(currentCodePoint));
             AnimationCacheEntry anim = downloader.animationCache().get(name);

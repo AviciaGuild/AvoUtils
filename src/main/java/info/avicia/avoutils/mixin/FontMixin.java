@@ -28,9 +28,8 @@ public abstract class FontMixin {
 
     @Inject(method = "getGlyph", at = @At("HEAD"), cancellable = true)
     private void avoutils$redirectAnimatedGlyph(int codePoint, Style style, CallbackInfoReturnable<BakedGlyph> cir) {
-        // Animated emojis are allocated strictly in Plane 15 (>= 0xF0000).
-        // Bypasses all overhead for all standard text, numbers, symbols, and UI fonts.
-        if (codePoint < 0xF0000) return;
+        if (!EmojiFeature.EMOJI_FONT.equals(style.getFont())) return;
+        if (codePoint < EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT) return;
         if (!WynncraftServerPolicy.isOnWynncraft()) return;
 
         AvoUtilsMod mod = AvoUtilsMod.getInstance();
