@@ -3,9 +3,12 @@ package info.avicia.avoutils.features.chatbridge;
 import com.google.gson.JsonObject;
 import info.avicia.avoutils.core.auth.AvoAuthService;
 import info.avicia.avoutils.core.config.ModConfig;
+import info.avicia.avoutils.core.util.WynnPillUtil;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy;
 import info.avicia.avoutils.core.websocket.AvoWebSocketManager;
 import info.avicia.avoutils.testutil.TextFixtures;
+import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.AfterEach;
@@ -16,6 +19,7 @@ import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -197,5 +201,80 @@ class ChatBridgeFeatureTest {
             assertFalse(bankCaptor.getValue().has("username"));
             assertFalse(bankCaptor.getValue().has("avatar_url"));
         });
+    }
+
+    private static String sampleEncodedItem(int base) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 8; i++) {
+            sb.appendCodePoint(0xF0000 + base + i);
+        }
+        return sb.toString();
+    }
+
+    @Test
+    void relaysDecodedAndFallbackSharedItemGuildChatPayloads() {
+        String encoded = sampleEncodedItem(40);
+        SharedItemData decoded = new SharedItemData(
+                "placeholder", "Warp", false, "Mythic", 0xAA00AA, "Wand", 99, null,
+                88.5f, false, false, 2, 3, List.of(), null, null, 0, 0, 0, null, null, List.of(), List.of(), List.of(), List.of(), null);
+
+        withMockedServices(true, true, manager -> {
+            ChatBridgeFeature withWynntils = new ChatBridgeFeature(
+                    (data, craftedName, hash) -> Optional.of(new SharedItemData(
+                            hash, decoded.name(), false, decoded.tier(), decoded.tierColor(), decoded.itemType(),
+                            decoded.level(), null, decoded.overallPercent(), false, false, decoded.rerolls(),
+                            decoded.powderSlots(), List.of(), null, null, 0, 0, 0, null, null, List.of(), List.of(), List.of(), List.of(), null)),
+                    () -> true);
+            withWynntils.initialize(new ModConfig());
+            withWynntils.onSystemChat(TextFixtures.coloredText("Steve: look at " + encoded + "!", GUILD_CHAT_COLOR));
+
+            ArgumentCaptor<JsonObject> captor = ArgumentCaptor.forClass(JsonObject.class);
+            verify(manager).sendEvent(eq("guild_chat"), captor.capture());
+            JsonObject payload = captor.getValue();
+            assertEquals("Steve", payload.get("username").getAsString());
+            assertFalse(payload.has("message"));
+            assertEquals(2, payload.getAsJsonArray("item_parts").size());
+            assertEquals("look at ", payload.getAsJsonArray("item_parts").get(0).getAsString());
+            assertEquals("!", payload.getAsJsonArray("item_parts").get(1).getAsString());
+            assertEquals(1, payload.getAsJsonArray("item_hashes").size());
+            assertEquals(1, payload.getAsJsonArray("items").size());
+            assertEquals("Warp", payload.getAsJsonArray("items").get(0).getAsJsonObject().get("name").getAsString());
+        });
+
+        // Without Wynntils: still sends item_parts, item_hashes, and empty items array for backend coalescing
+        withMockedServices(true, true, manager -> {
+            ChatBridgeFeature noWynntils = new ChatBridgeFeature((d, n, h) -> Optional.empty(), () -> false);
+            noWynntils.initialize(new ModConfig());
+            noWynntils.onSystemChat(TextFixtures.coloredText("Steve: " + encoded + " \"My Bow\"", GUILD_CHAT_COLOR));
+
+            ArgumentCaptor<JsonObject> captor = ArgumentCaptor.forClass(JsonObject.class);
+            verify(manager).sendEvent(eq("guild_chat"), captor.capture());
+            JsonObject payload = captor.getValue();
+            assertEquals("Steve", payload.get("username").getAsString());
+            assertEquals(1, payload.getAsJsonArray("item_hashes").size());
+            assertEquals("My Bow", payload.getAsJsonArray("fallback_names").get(0).getAsString());
+            assertEquals(0, payload.getAsJsonArray("items").size());
+        });
+    }
+
+    @Test
+    void formatsDiscordSharedItemsNativelyForWynntilsAndFallbackWithout() {
+        WynnPillUtil.setUsePillOverride(false);
+        try {
+            String encoded = sampleEncodedItem(80);
+            String msg = "check " + encoded + " \"Crafted Bow\" out";
+
+            Component withWynntils = ChatBridgeFeature.formatDiscordChatComponent("Alex", msg, true);
+            assertTrue(withWynntils.getString().contains(encoded));
+
+            Component withoutWynntils = ChatBridgeFeature.formatDiscordChatComponent("Alex", msg, false);
+            assertFalse(withoutWynntils.getString().contains(encoded));
+            assertTrue(withoutWynntils.getString().contains("check [Crafted Bow] out"));
+
+            Component unnamedFallback = ChatBridgeFeature.formatDiscordChatComponent("Alex", encoded, false);
+            assertTrue(unnamedFallback.getString().contains("[Shared Item]"));
+        } finally {
+            WynnPillUtil.setUsePillOverride(null);
+        }
     }
 }

@@ -1,6 +1,7 @@
 package info.avicia.avoutils.features.chatbridge;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import info.avicia.avoutils.AvoUtilsMod;
 import info.avicia.avoutils.core.AvoFeature;
@@ -14,11 +15,18 @@ import info.avicia.avoutils.core.util.PacketTextNormalizer;
 import info.avicia.avoutils.core.util.WynnPillUtil;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy.Scope;
 import info.avicia.avoutils.core.websocket.AvoWebSocketManager;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 
 /**
  * Coordinates the chat bridge between in-game Wynncraft chat/events and the Avicia gateway.
@@ -38,10 +46,26 @@ public class ChatBridgeFeature implements AvoFeature {
     private static final String EVT_GUILD_ALLY = "guild_ally_event";
     private static final String EVT_GUILD_MEMBER = "guild_member_event";
 
+    @FunctionalInterface
+    interface ItemDecoder {
+        Optional<SharedItemData> decode(String encodedData, String craftedName, String hash);
+    }
+
     private ModConfig config;
     private final Deduplicator chatDeduper = new Deduplicator(CHAT_DEDUPE_MS);
     private final Deduplicator eventDeduper = new Deduplicator(EVENT_DEDUPE_MS);
     private final TerritoryEventDetector territoryDetector = new TerritoryEventDetector();
+    private final ItemDecoder itemDecoder;
+    private final BooleanSupplier wynntilsWorldCheck;
+
+    public ChatBridgeFeature() {
+        this(WynntilsItemBridge::decode, WynntilsItemBridge::isOnWynncraftWorld);
+    }
+
+    ChatBridgeFeature(ItemDecoder itemDecoder, BooleanSupplier wynntilsWorldCheck) {
+        this.itemDecoder = itemDecoder;
+        this.wynntilsWorldCheck = wynntilsWorldCheck;
+    }
 
     public boolean isGuildMember() {
         return AvoAuthService.getInstance().isGuildMember();
@@ -184,11 +208,46 @@ public class ChatBridgeFeature implements AvoFeature {
 
         GuildChatDetector.Result chat = GuildChatDetector.tryDetect(cleaned, message);
         if (chat != null && !chatDeduper.isDuplicate(chat.dedupKey())) {
-            JsonObject payload = new JsonObject();
-            payload.addProperty("username", chat.username());
-            payload.addProperty("message", chat.content());
+            JsonObject payload = buildGuildChatPayload(chat);
             AvoWebSocketManager.getInstance().sendEvent(EVT_GUILD_CHAT, payload);
         }
+    }
+
+    private JsonObject buildGuildChatPayload(GuildChatDetector.Result chat) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("username", chat.username());
+
+        if (!chat.hasItems()) {
+            payload.addProperty("message", chat.content());
+            return payload;
+        }
+
+        JsonArray partsArr = new JsonArray();
+        for (String part : chat.itemParts()) {
+            partsArr.add(part);
+        }
+        payload.add("item_parts", partsArr);
+
+        JsonArray hashesArr = new JsonArray();
+        JsonArray fallbackNamesArr = new JsonArray();
+        JsonArray itemsArr = new JsonArray();
+        Set<String> decodedHashes = new HashSet<>();
+        for (ItemEncodingDetector.DetectedItem detected : chat.detectedItems()) {
+            hashesArr.add(detected.hash());
+            if (detected.craftedName() != null) {
+                fallbackNamesArr.add(detected.craftedName());
+            } else {
+                fallbackNamesArr.add(JsonNull.INSTANCE);
+            }
+            if (decodedHashes.add(detected.hash())) {
+                itemDecoder.decode(detected.encodedData(), detected.craftedName(), detected.hash())
+                        .ifPresent(decoded -> itemsArr.add(decoded.toJson()));
+            }
+        }
+        payload.add("item_hashes", hashesArr);
+        payload.add("fallback_names", fallbackNamesArr);
+        payload.add("items", itemsArr);
+        return payload;
     }
 
     private void onDiscordChat(JsonObject json) {
@@ -200,11 +259,45 @@ public class ChatBridgeFeature implements AvoFeature {
         }
         String username = json.get("username").getAsString();
         String message = json.get("message").getAsString();
+        MutableComponent formatted = formatDiscordChatComponent(username, message, wynntilsWorldCheck.getAsBoolean());
+        Minecraft.getInstance().player.displayClientMessage(formatted, false);
+    }
+
+    static MutableComponent formatDiscordChatComponent(String username, String message, boolean wynntilsHandlesItems) {
         MutableComponent formatted = WynnPillUtil.createPrefixedPill("AvoBridge", false)
                 .append(Component.literal(username).withStyle(ChatFormatting.DARK_AQUA))
-                .append(Component.literal(": ").withStyle(ChatFormatting.DARK_AQUA))
-                .append(Component.literal(message).withStyle(ChatFormatting.AQUA));
-        Minecraft.getInstance().player.displayClientMessage(formatted, false);
+                .append(Component.literal(": ").withStyle(ChatFormatting.DARK_AQUA));
+
+        if (wynntilsHandlesItems) {
+            // LocalPlayer.displayClientMessage routes through ChatListener.handleSystemMessage,
+            // so Wynntils's ChatItemFeature natively decodes raw item strings into hoverable tooltips.
+            return formatted.append(Component.literal(message).withStyle(ChatFormatting.AQUA));
+        }
+
+        ItemEncodingDetector.Extraction extraction = ItemEncodingDetector.extract(message);
+        if (!extraction.hasItems()) {
+            return formatted.append(Component.literal(message).withStyle(ChatFormatting.AQUA));
+        }
+
+        List<String> parts = extraction.rawParts();
+        List<ItemEncodingDetector.DetectedItem> items = extraction.items();
+        Style fallbackItemStyle = Style.EMPTY
+                .withColor(ChatFormatting.GRAY)
+                .withItalic(true)
+                .withHoverEvent(new HoverEvent.ShowText(
+                        Component.literal("Wynntils shared item (join a Wynncraft world with Wynntils to view)")
+                                .withStyle(ChatFormatting.GRAY)));
+
+        for (int i = 0; i < parts.size(); i++) {
+            String part = parts.get(i);
+            if (!part.isEmpty()) {
+                formatted.append(Component.literal(part).withStyle(ChatFormatting.AQUA));
+            }
+            if (i < items.size()) {
+                formatted.append(Component.literal(items.get(i).fallbackLabel()).withStyle(fallbackItemStyle));
+            }
+        }
+        return formatted;
     }
 
     private void onBridgeStatus(JsonObject json) {

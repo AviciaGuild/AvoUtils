@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.gui.components.CommandSuggestions;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 
 /**
  * Provides emoji autocomplete suggestions when typing shortcodes in chat.
@@ -83,7 +84,8 @@ public abstract class CommandSuggestionsMixin {
             for (String match : matches) {
                 String pua = feature.getEmojiReplacement(match);
                 if (pua != null) {
-                    builder.suggest(match, Component.literal(pua));
+                    builder.suggest(match, Component.literal(pua)
+                            .withStyle(Style.EMPTY.withFont(EmojiFeature.EMOJI_FONT)));
                 } else {
                     builder.suggest(match);
                 }
