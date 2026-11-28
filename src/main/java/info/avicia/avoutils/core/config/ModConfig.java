@@ -25,6 +25,7 @@ public class ModConfig {
 
     public String apiBaseUrl = null;
     public boolean chatBridgeEnabled = true;
+    public String chatBridgeColor = "#55FFFF";
     public boolean emojiEnabled = true;
     public boolean emojiAutocompleteEnabled = true;
     public boolean newPartyNotifsEnabled = true;

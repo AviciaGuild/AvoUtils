@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 
 /**
  * Utility for drawing styled Wynncraft resource-pack compatible pills
@@ -38,6 +39,10 @@ public final class WynnPillUtil {
     }
 
     public static MutableComponent create(String label, ChatFormatting backgroundColor, ChatFormatting foregroundColor) {
+        return create(label, TextColor.fromLegacyFormat(backgroundColor), TextColor.fromLegacyFormat(foregroundColor));
+    }
+
+    public static MutableComponent create(String label, TextColor backgroundColor, TextColor foregroundColor) {
         if (!canUsePill()) {
             return createFallback(label, backgroundColor, foregroundColor);
         }
@@ -59,7 +64,12 @@ public final class WynnPillUtil {
     }
 
     public static MutableComponent createFallback(String label, ChatFormatting backgroundColor, ChatFormatting foregroundColor) {
-        return Component.empty().append(Component.literal("[" + label + "]").withStyle(backgroundColor, ChatFormatting.BOLD));
+        return createFallback(label, TextColor.fromLegacyFormat(backgroundColor), TextColor.fromLegacyFormat(foregroundColor));
+    }
+
+    public static MutableComponent createFallback(String label, TextColor backgroundColor, TextColor foregroundColor) {
+        return Component.empty().append(Component.literal("[" + label + "]")
+                .setStyle(Style.EMPTY.withColor(backgroundColor).withBold(true)));
     }
 
     public static MutableComponent createPrefixedPill(String label, boolean isError) {

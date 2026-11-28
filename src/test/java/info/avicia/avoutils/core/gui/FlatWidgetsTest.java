@@ -3,6 +3,8 @@ package info.avicia.avoutils.core.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -12,6 +14,11 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The Flat widgets rely on AbstractWidget's mouse handling. A click that passes its checks also plays a
@@ -98,6 +105,121 @@ class FlatWidgetsTest {
         assertEquals(55, slider.getValue());
         assertTrue(slider.keyPressed(key(InputConstants.KEY_DOWN)));
         assertEquals(50, slider.getValue());
+    }
+
+    @Test
+    void textFieldSupportsNativeCursorMovementValidationAndCallbacks() {
+        Font font = stubFont();
+        List<String> changes = new ArrayList<>();
+        int[] confirms = {0};
+        int[] cancels = {0};
+
+        FlatTextFieldWidget field = new FlatTextFieldWidget(font, 10, 10, 120, 16, Component.literal("Test"))
+                .withMaxLength(20)
+                .withValidator(s -> s.length() >= 3)
+                .withResponder(changes::add)
+                .withOnConfirm(() -> confirms[0]++)
+                .withOnCancel(() -> cancels[0]++);
+
+        field.onClick(leftClick(20, 15), false);
+        assertTrue(field.isFocused());
+
+        for (char c : "ab".toCharArray()) {
+            assertTrue(field.charTyped(new CharacterEvent(c, 0)));
+        }
+        assertEquals("ab", field.getValue());
+        assertFalse(field.isValid());
+
+        // Move cursor left and insert in the middle
+        assertTrue(field.keyPressed(key(InputConstants.KEY_LEFT)));
+        assertTrue(field.charTyped(new CharacterEvent('X', 0)));
+        assertEquals("aXb", field.getValue());
+        assertTrue(field.isValid());
+
+        // Delete removes character ahead of cursor ('b')
+        assertTrue(field.keyPressed(key(InputConstants.KEY_DELETE)));
+        assertEquals("aX", field.getValue());
+
+        // Enter & Escape callbacks
+        assertTrue(field.keyPressed(key(InputConstants.KEY_RETURN)));
+        assertTrue(field.keyPressed(key(InputConstants.KEY_ESCAPE)));
+        assertEquals(1, confirms[0]);
+        assertEquals(1, cancels[0]);
+
+        // setValueSilent does not fire responder
+        int beforeSilent = changes.size();
+        field.setValueSilent("quiet");
+        assertEquals("quiet", field.getValue());
+        assertEquals(beforeSilent, changes.size());
+
+        // Disabled field rejects input
+        field.active = false;
+        assertFalse(field.charTyped(new CharacterEvent('z', 0)));
+        assertEquals("quiet", field.getValue());
+    }
+
+    @Test
+    void colorWidgetHandlesHexTypingPasteResetAndSwatchPicker() {
+        Font font = stubFont();
+        List<Integer> changes = new ArrayList<>();
+        int[] pickerOpens = {0};
+        FlatColorWidget color = new FlatColorWidget(font, 100, 10, 0x55FFFF, 0x55FFFF,
+                changes::add, () -> pickerOpens[0]++);
+
+        // Swatch opens picker
+        color.onClick(leftClick(color.swatchX() + 4, 15), false);
+        assertEquals(1, pickerOpens[0]);
+
+        // Clicking hex box focuses and selects all so typing replaces cleanly
+        color.onClick(leftClick(105, 15), false);
+        assertTrue(color.isEditing());
+        for (char c : "55ff55".toCharArray()) {
+            assertTrue(color.charTyped(new CharacterEvent(c, 0)));
+        }
+        assertEquals(0x55FF55, color.getRgb());
+        assertEquals(List.of(0x55FF55), changes);
+
+        // Partial edit cancelled by Escape restores valid colour
+        assertTrue(color.keyPressed(key(InputConstants.KEY_BACKSPACE)));
+        assertEquals("55FF5", color.getEditBuffer());
+        assertTrue(color.keyPressed(key(InputConstants.KEY_ESCAPE)));
+        assertFalse(color.isEditing());
+        assertEquals(0x55FF55, color.getRgb());
+        assertEquals("55FF55", color.getEditBuffer());
+
+        // Pasting '#ff55ff' strips '#' and uppercases into valid RGB
+        color.onClick(leftClick(105, 15), false);
+        color.insertHexText("#ff55ff");
+        assertEquals(0xFF55FF, color.getRgb());
+
+        // Reset button restores default; clicking again when already default is a no-op
+        color.onClick(leftClick(color.resetX() + 4, 15), false);
+        assertEquals(0x55FFFF, color.getRgb());
+        color.onClick(leftClick(color.resetX() + 4, 15), false);
+        assertEquals(List.of(0x55FF55, 0xFF55FF, 0x55FFFF), changes);
+
+        // Disabled widget ignores clicks and keystrokes
+        color.active = false;
+        assertFalse(color.mouseClicked(leftClick(color.swatchX() + 4, 15), false));
+        assertEquals(1, pickerOpens[0]);
+    }
+
+    private static Font stubFont() {
+        Font font = mock(Font.class);
+        when(font.width(anyString())).thenAnswer(inv -> ((String) inv.getArgument(0)).length() * 6);
+        when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(inv -> {
+            String s = inv.getArgument(0);
+            int maxChars = Math.max(0, (Integer) inv.getArgument(1) / 6);
+            return s.substring(0, Math.min(s.length(), maxChars));
+        });
+        when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(inv -> {
+            String s = inv.getArgument(0);
+            int maxChars = Math.max(0, (Integer) inv.getArgument(1) / 6);
+            boolean reverse = inv.getArgument(2);
+            if (s.length() <= maxChars) return s;
+            return reverse ? s.substring(s.length() - maxChars) : s.substring(0, maxChars);
+        });
+        return font;
     }
 
     private static MouseButtonEvent leftClick(double x, double y) {

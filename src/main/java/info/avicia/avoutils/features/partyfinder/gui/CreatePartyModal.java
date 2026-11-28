@@ -8,8 +8,9 @@ import info.avicia.avoutils.core.gui.UiStyle;
 import info.avicia.avoutils.core.party.InGamePartyTracker;
 import info.avicia.avoutils.core.util.PlayerUtil;
 import info.avicia.avoutils.core.gui.CompatibilityHelper;
-import info.avicia.avoutils.core.gui.FlatToggleWidget;
 import info.avicia.avoutils.core.gui.FlatSliderWidget;
+import info.avicia.avoutils.core.gui.FlatTextFieldWidget;
+import info.avicia.avoutils.core.gui.FlatToggleWidget;
 import info.avicia.avoutils.core.gui.ScrollViewport;
 import info.avicia.avoutils.core.gui.UiIcons;
 import info.avicia.avoutils.features.partyfinder.gui.CreatePartyModalLayout.Row;
@@ -22,7 +23,6 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -59,7 +59,7 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
     private String initialRole = null;
     private int reservedSlots = 0;
     private final Set<String> selectedRegions = new HashSet<>();
-    private EditBox noteField;
+    private FlatTextFieldWidget noteField;
     private boolean ping = true;
 
     private String statusMessage = null;
@@ -178,11 +178,10 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
         y = layout.rowTop(Row.NOTE);
         String currentNote = (noteField != null) ? noteField.getValue() : (partyToEdit != null && partyToEdit.note != null ? partyToEdit.note : "");
         boolean wasFocused = (noteField != null && noteField.isFocused());
-        noteField = new EditBox(font, modalX + 16, y + 24, modalW - 32, 10, Component.literal("Note"));
-        noteField.setHint(Component.literal("Note (optional)"));
-        noteField.setMaxLength(200);
-        noteField.setBordered(false);
-        noteField.setValue(currentNote);
+        noteField = new FlatTextFieldWidget(font, modalX + 16, y + 21, modalW - 32, 16, Component.literal("Note"))
+                .withHint(Component.literal("Note (optional)"))
+                .withMaxLength(200);
+        noteField.setValueSilent(currentNote);
         noteField.setFocused(wasFocused);
         if (wasFocused) {
             setFocused(noteField);
@@ -410,17 +409,17 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
         bodyViewport.enableScissor(context, modalX + 1, modalX + modalW - 1);
 
         // Selection cards
-        drawSectionCard(context, "Activity", Row.ACTIVITY, false);
-        drawSectionCard(context, "Role", Row.ROLE, false);
-        drawSectionCard(context, "Region", Row.REGION, false);
-        drawSectionCard(context, "Note", Row.NOTE, noteField.isFocused());
+        drawSectionCard(context, "Activity", Row.ACTIVITY);
+        drawSectionCard(context, "Role", Row.ROLE);
+        drawSectionCard(context, "Region", Row.REGION);
+        drawSectionCard(context, "Note", Row.NOTE);
 
         if (partyToEdit == null) {
-            int y = drawSectionCard(context, "Reserved Slots", Row.RESERVED, false);
+            int y = drawSectionCard(context, "Reserved Slots", Row.RESERVED);
             CompatibilityHelper.drawTextWithShadow(context, font, Component.literal(String.valueOf(reservedSlots)), modalX + modalW - 24, y + 13, 0xFFFFFFFF);
         }
 
-        drawSectionCard(context, "Ping LFG Roles", Row.PING, false);
+        drawSectionCard(context, "Ping LFG Roles", Row.PING);
 
         // Highlight selected activities
         for (int i = 0; i < activityButtons.size(); i++) {
@@ -472,9 +471,14 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
                     return true;
                 }
             }
+            setFocused(null);
             return false;
         }
-        return super.mouseClicked(click, doubleClick);
+        boolean handled = super.mouseClicked(click, doubleClick);
+        if (!handled) {
+            setFocused(null);
+        }
+        return handled;
     }
 
     @Override
@@ -494,7 +498,7 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
     /**
      * Draws a form card at its scrolled position and returns that Y, which the card's contents are placed from.
      */
-    private int drawSectionCard(GuiGraphics context, String label, Row row, boolean highlightBorder) {
+    private int drawSectionCard(GuiGraphics context, String label, Row row) {
         int y = layout.rowTop(row) - bodyViewport.getOffset();
         int cardH = row.height();
         int cardY = y + 2;
@@ -503,8 +507,7 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
         context.fill(modalX + 8, cardY, modalX + modalW - 8, cardY + cardH, UiStyle.CARD_BACKGROUND);
 
         // Card border
-        int borderColor = highlightBorder ? UiStyle.ACCENT_BLUE : UiStyle.BORDER_FAINT;
-        CompatibilityHelper.drawBorder(context, modalX + 8, cardY, modalW - 16, cardH, borderColor);
+        CompatibilityHelper.drawBorder(context, modalX + 8, cardY, modalW - 16, cardH, UiStyle.BORDER_FAINT);
 
         // Left accent bar
         context.fill(modalX + 8, cardY + 1, modalX + 10, cardY + cardH - 1, UiStyle.ACCENT_BAR);

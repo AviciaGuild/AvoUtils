@@ -30,22 +30,22 @@ class ConfigScreenLayoutTest {
     void tallScreenKeepsTheOriginalPositions() {
         ConfigScreenLayout layout = new ConfigScreenLayout(TALL_HEIGHT, false);
 
-        assertArrayEquals(new int[]{38, 94, 168, 242, 352}, tops(layout));
-        assertArrayEquals(new int[]{48, 66, 66, 102, 48}, heights(layout));
+        assertArrayEquals(new int[]{38, 112, 186, 260, 370}, tops(layout));
+        assertArrayEquals(new int[]{66, 66, 66, 102, 48}, heights(layout));
         assertEquals(30, layout.viewportTop());
-        assertEquals(416, layout.viewportBottom());
-        assertEquals(378, layout.contentHeight());
-        assertEquals(424, layout.doneY());
+        assertEquals(434, layout.viewportBottom());
+        assertEquals(396, layout.contentHeight());
+        assertEquals(442, layout.doneY());
     }
 
     @Test
     void updateActionMakesTheUpdatesCardTaller() {
         ConfigScreenLayout layout = new ConfigScreenLayout(TALL_HEIGHT, true);
 
-        assertEquals(352, layout.top(ConfigSection.UPDATES));
+        assertEquals(370, layout.top(ConfigSection.UPDATES));
         assertEquals(66, layout.height(ConfigSection.UPDATES));
-        assertEquals(396, layout.contentHeight());
-        assertEquals(442, layout.doneY());
+        assertEquals(414, layout.contentHeight());
+        assertEquals(460, layout.doneY());
     }
 
     @Test

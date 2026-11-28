@@ -46,13 +46,13 @@ public class FlatToggleWidget extends AbstractWidget {
         // Draw track
         int trackColor;
         if (dimmed) {
-            trackColor = checked ? 0xFF555577 : 0xFF181822;
+            trackColor = checked ? UiStyle.TOGGLE_TRACK_DISABLED_ON : UiStyle.TOGGLE_TRACK_DISABLED_OFF;
         } else {
-            trackColor = checked ? UiStyle.ACCENT_BLUE : 0xFF222232;
+            trackColor = checked ? UiStyle.ACCENT_BLUE : UiStyle.TOGGLE_TRACK_OFF;
         }
         context.fill(x + 2, y + h / 2 - 3, x + w - 2, y + h / 2 + 3, trackColor);
         CompatibilityHelper.drawBorder(context, x + 2, y + h / 2 - 3, w - 4, 6,
-                dimmed ? 0x0A8A9CFE : UiStyle.BORDER_FAINT);
+                dimmed ? UiStyle.BORDER_DISABLED : UiStyle.BORDER_FAINT);
 
         // Draw knob
         int knobSize = 10;

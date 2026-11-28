@@ -2,6 +2,7 @@ package info.avicia.avoutils.core.gui.config;
 
 import info.avicia.avoutils.AvoUtilsMod;
 import info.avicia.avoutils.core.auth.AvoAuthService;
+import info.avicia.avoutils.core.config.ColorSetting;
 import info.avicia.avoutils.core.config.ConfigSection;
 import info.avicia.avoutils.core.config.ModConfig;
 import info.avicia.avoutils.core.config.Setting;
@@ -10,8 +11,10 @@ import info.avicia.avoutils.core.config.SliderSetting;
 import info.avicia.avoutils.core.config.ToggleSetting;
 import info.avicia.avoutils.core.gui.CompatibilityHelper;
 import info.avicia.avoutils.core.gui.FlatButtonWidget;
+import info.avicia.avoutils.core.gui.FlatColorWidget;
 import info.avicia.avoutils.core.gui.FlatSliderWidget;
 import info.avicia.avoutils.core.gui.FlatToggleWidget;
+import info.avicia.avoutils.core.gui.ModalHost;
 import info.avicia.avoutils.core.gui.ScrollViewport;
 import info.avicia.avoutils.core.gui.UiStyle;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy;
@@ -19,10 +22,12 @@ import info.avicia.avoutils.features.updater.UpdateCheckResult;
 import info.avicia.avoutils.features.updater.UpdateFeature;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -42,8 +47,9 @@ public class ConfigScreen extends Screen {
     private ConfigScreenLayout layout;
     // Each setting's control, so they can all be refreshed after a change
     private final List<SettingRow> rows = new ArrayList<>();
-    // Sliders change the config on every step; it's written to disk once on release or close
-    private boolean unsavedSliderChanges;
+    // Sliders and modal colour drags update config continuously; written once on release/close
+    private boolean unsavedChanges;
+    private final ModalHost modalHost = new ModalHost();
 
     private record SettingRow(Setting setting, AbstractWidget control) {
     }
@@ -150,6 +156,7 @@ public class ConfigScreen extends Screen {
         ));
 
         viewport.update(layout.viewportTop(), layout.viewportBottom(), layout.contentHeight());
+        modalHost.resize(minecraft, width, height);
     }
 
     /**
@@ -216,60 +223,115 @@ public class ConfigScreen extends Screen {
             }
         }
 
-        viewport.renderTracked(context, mouseX, mouseY, delta);
+        int effectiveMouseX = modalHost.isOpen() ? Integer.MIN_VALUE : mouseX;
+        int effectiveMouseY = modalHost.isOpen() ? Integer.MIN_VALUE : mouseY;
+        viewport.renderTracked(context, effectiveMouseX, effectiveMouseY, delta);
         context.disableScissor();
         viewport.drawScrollbar(context, cardRight + 6);
 
         // Fixed widgets (Done)
-        super.render(context, mouseX, mouseY, delta);
+        super.render(context, effectiveMouseX, effectiveMouseY, delta);
+
+        // Active modal overlay on top of everything
+        modalHost.render(context, width, height, mouseX, mouseY, delta);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent click, boolean doubleClick) {
+        if (modalHost.isOpen()) {
+            return modalHost.mouseClicked(click, doubleClick);
+        }
         // Controls scrolled under the title or Done button are clipped there, so they must not take
         // the click; outside the viewport only Done is interactive
         if (!viewport.contains(click.y())) {
+            finishColorEdits();
             if (doneButton != null && doneButton.mouseClicked(click, doubleClick)) {
                 setFocused(doneButton);
                 return true;
             }
+            setFocused(null);
             return false;
         }
-        return super.mouseClicked(click, doubleClick);
+        boolean handled = super.mouseClicked(click, doubleClick);
+        if (!handled) {
+            finishColorEdits();
+            setFocused(null);
+        }
+        return handled;
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (modalHost.isOpen()) {
+            return modalHost.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        }
         return viewport.scroll(verticalAmount) || super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
+    public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
+        if (modalHost.isOpen()) {
+            return modalHost.mouseDragged(click, deltaX, deltaY);
+        }
+        return super.mouseDragged(click, deltaX, deltaY);
+    }
+
+    @Override
     public boolean mouseReleased(MouseButtonEvent click) {
+        if (modalHost.isOpen()) {
+            return modalHost.mouseReleased(click);
+        }
         boolean handled = super.mouseReleased(click);
-        saveSliderChanges();
+        savePendingChanges();
         return handled;
     }
 
     @Override
     public void removed() {
-        saveSliderChanges();
+        finishColorEdits();
+        modalHost.close();
+        savePendingChanges();
         super.removed();
     }
 
-    private void saveSliderChanges() {
-        if (unsavedSliderChanges) {
-            unsavedSliderChanges = false;
+    private void savePendingChanges() {
+        if (unsavedChanges) {
+            unsavedChanges = false;
             config.save();
+        }
+    }
+
+    private void finishColorEdits() {
+        for (SettingRow row : rows) {
+            if (row.control() instanceof FlatColorWidget colorWidget && colorWidget.isEditing()) {
+                colorWidget.finishEditing();
+            }
         }
     }
 
     @Override
     public boolean keyPressed(KeyEvent keyInput) {
+        if (modalHost.isOpen()) {
+            return modalHost.keyPressed(keyInput);
+        }
         if (keyInput.isEscape()) {
+            if (getFocused() instanceof FlatColorWidget colorWidget && colorWidget.isEditing()) {
+                colorWidget.cancelEditing();
+                setFocused(null);
+                return true;
+            }
             this.onClose();
             return true;
         }
         return super.keyPressed(keyInput);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent charInput) {
+        if (modalHost.isOpen()) {
+            return modalHost.charTyped(charInput);
+        }
+        return super.charTyped(charInput);
     }
 
     private void drawRightText(GuiGraphics context, String text, int rightX, int y, int color) {
@@ -309,7 +371,8 @@ public class ConfigScreen extends Screen {
     }
 
     /**
-     * Creates the control for a setting's row: a toggle on the row's line, or a slider centred on it.
+     * Creates the control for a setting's row: a toggle on the row's line, a slider centred on it,
+     * or an inline hex/swatch/reset colour control.
      */
     private AbstractWidget createControl(Setting setting, int cardRight, int rowY) {
         return switch (setting) {
@@ -317,8 +380,33 @@ public class ConfigScreen extends Screen {
                     checked -> toggle.change(config, checked, this::updateControls, this::updateControls));
             case SliderSetting slider -> new FlatSliderWidget(cardRight - 170, rowY + 3, 120, 10,
                     slider.min(), slider.max(), slider.get(config),
-                    value -> { slider.set(config, value); unsavedSliderChanges = true; });
+                    value -> { slider.set(config, value); unsavedChanges = true; });
+            case ColorSetting color -> new FlatColorWidget(font, cardRight - FlatColorWidget.WIDTH - 10, rowY + 1,
+                    color.getRgb(config), color.defaultRgb(),
+                    rgb -> { color.setRgb(config, rgb); config.save(); },
+                    () -> openColorPicker(color));
         };
+    }
+
+    private void openColorPicker(ColorSetting color) {
+        finishColorEdits();
+        ColorPickerModal modal = new ColorPickerModal(
+                color.label().toUpperCase(Locale.ROOT),
+                color.getRgb(config),
+                color.defaultRgb(),
+                rgb -> {
+                    color.setRgb(config, rgb);
+                    unsavedChanges = true;
+                    updateControls();
+                },
+                this::closeModal);
+        modalHost.open(modal, minecraft, width, height);
+    }
+
+    private void closeModal() {
+        modalHost.close();
+        savePendingChanges();
+        updateControls();
     }
 
     /**
@@ -332,8 +420,15 @@ public class ConfigScreen extends Screen {
         for (SettingRow row : rows) {
             if (row.setting() instanceof ToggleSetting toggle && row.control() instanceof FlatToggleWidget control) {
                 control.setChecked(toggle.get(config));
+            } else if (row.setting() instanceof ColorSetting color && row.control() instanceof FlatColorWidget control
+                    && !control.isEditing()) {
+                control.setRgb(color.getRgb(config));
             }
-            row.control().active = row.setting().isEditable(config, guildAccess);
+            boolean editable = row.setting().isEditable(config, guildAccess);
+            row.control().active = editable;
+            if (!editable && row.control() instanceof FlatColorWidget control && control.isEditing()) {
+                control.cancelEditing();
+            }
         }
     }
 }

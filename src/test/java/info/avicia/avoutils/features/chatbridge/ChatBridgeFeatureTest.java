@@ -265,6 +265,9 @@ class ChatBridgeFeatureTest {
             String msg = "check " + encoded + " \"Crafted Bow\" out";
 
             Component withWynntils = ChatBridgeFeature.formatDiscordChatComponent("Alex", msg, true);
+            assertTrue(withWynntils.getString().startsWith("\u2502 [AVO] Alex: "));
+            assertFalse(withWynntils.getString().contains("AvoBridge"));
+            assertFalse(withWynntils.getString().contains("\u203A\u203A"));
             assertTrue(withWynntils.getString().contains(encoded));
 
             Component withoutWynntils = ChatBridgeFeature.formatDiscordChatComponent("Alex", msg, false);
@@ -273,6 +276,9 @@ class ChatBridgeFeatureTest {
 
             Component unnamedFallback = ChatBridgeFeature.formatDiscordChatComponent("Alex", encoded, false);
             assertTrue(unnamedFallback.getString().contains("[Shared Item]"));
+
+            Component recolored = ChatBridgeFeature.formatDiscordChatComponent("Alex", "hi", true, 0x55FF55, false);
+            assertEquals("\u2502 [AVO] Alex: hi", recolored.getString());
         } finally {
             WynnPillUtil.setUsePillOverride(null);
         }

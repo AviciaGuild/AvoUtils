@@ -4,7 +4,7 @@ package info.avicia.avoutils.core.config;
  * A user-facing setting, declared once in {@link Settings}: which {@link ModConfig} field holds it,
  * and how it appears on the config screen.
  */
-public sealed interface Setting permits ToggleSetting, SliderSetting {
+public sealed interface Setting permits ToggleSetting, SliderSetting, ColorSetting {
 
     /** The config screen card it's shown in. */
     ConfigSection section();

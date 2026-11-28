@@ -76,10 +76,10 @@ public class FlatSliderWidget extends AbstractWidget {
         boolean hovered = isHovered();
 
         // Track background
-        int trackBg = dimmed ? 0xFF0E0E18 : 0xFF14141E;
+        int trackBg = dimmed ? UiStyle.INPUT_BACKGROUND_DISABLED : UiStyle.INPUT_BACKGROUND;
         context.fill(x, y + h / 2 - 2, x + w, y + h / 2 + 2, trackBg);
         CompatibilityHelper.drawBorder(context, x, y + h / 2 - 2, w, 4,
-                dimmed ? 0x0A8A9CFE : UiStyle.BORDER_FAINT);
+                dimmed ? UiStyle.BORDER_DISABLED : UiStyle.BORDER_FAINT);
 
         double range = max - min;
         double ratio = range == 0 ? 1.0 : (value - min) / range;
@@ -87,16 +87,16 @@ public class FlatSliderWidget extends AbstractWidget {
 
         // Fill track
         if (knobX > x) {
-            int fillColor = dimmed ? 0xFF444466 : UiStyle.ACCENT_BLUE;
+            int fillColor = dimmed ? UiStyle.SLIDER_FILL_DISABLED : UiStyle.ACCENT_BLUE;
             context.fill(x + 1, y + h / 2 - 1, knobX + 4, y + h / 2 + 1, fillColor);
         }
 
         // Knob
         int knobColor;
         if (dimmed) {
-            knobColor = 0xFF555566;
+            knobColor = UiStyle.TEXT_DISABLED;
         } else if (hovered || dragging) {
-            knobColor = 0xFFFFFFFF;
+            knobColor = UiStyle.TEXT_WHITE;
         } else {
             knobColor = 0xFFD0D4FF;
         }

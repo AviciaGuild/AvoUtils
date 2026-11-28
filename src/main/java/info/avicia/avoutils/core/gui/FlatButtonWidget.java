@@ -74,16 +74,20 @@ public class FlatButtonWidget extends AbstractWidget {
         } else {
             // Background
             int bgColor;
-            if (selected) {
+            if (!active) {
+                bgColor = UiStyle.INPUT_BACKGROUND_DISABLED;
+            } else if (selected) {
                 bgColor = (selectedBgColor != null) ? selectedBgColor : 0x258A9CFE;
             } else {
-                bgColor = hovered ? 0xF22A2D3C : UiStyle.CARD_BACKGROUND;
+                bgColor = hovered ? UiStyle.BUTTON_BACKGROUND_HOVERED : UiStyle.CARD_BACKGROUND;
             }
             context.fill(x, y, x + w, y + h, bgColor);
 
             // Border color
             int borderColor;
-            if (selected) {
+            if (!active) {
+                borderColor = UiStyle.BORDER_DISABLED;
+            } else if (selected) {
                 borderColor = (selectedBorderColor != null) ? selectedBorderColor : UiStyle.ACCENT_BLUE;
             } else if (isDanger) {
                 borderColor = hovered ? UiStyle.ACCENT_RED : 0xAAFF4D4D;
@@ -102,12 +106,14 @@ public class FlatButtonWidget extends AbstractWidget {
         int textY = y + (h - 8) / 2;
 
         int textColor;
-        if (selected) {
+        if (!active) {
+            textColor = UiStyle.TEXT_DISABLED;
+        } else if (selected) {
             textColor = (selectedTextColor != null) ? selectedTextColor : UiStyle.ACCENT_BLUE;
         } else if (isDanger) {
             textColor = hovered ? UiStyle.ACCENT_RED : 0xFFAA4444;
         } else {
-            textColor = hovered ? 0xFFFFFFFF : 0xFFA0A5B5;
+            textColor = hovered ? UiStyle.TEXT_WHITE : UiStyle.TEXT_MUTED;
         }
 
         if (icon != null) {

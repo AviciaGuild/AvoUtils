@@ -26,7 +26,12 @@ public final class Settings {
                     "Enabled (requires guild membership)",
                     config -> config.chatBridgeEnabled, (config, on) -> config.chatBridgeEnabled = on)
             .guildOnly("Chat bridge is unavailable: you are not in Avicia.")
-            .command("bridge", "AvoBridge", "Chat bridge is now "));
+            .command("bridge", "AvoUtils", "Chat bridge is now "));
+
+    public static final ColorSetting CHAT_BRIDGE_COLOR = declare(ColorSetting.of(ConfigSection.CHAT_BRIDGE,
+                    "Message Colour",
+                    config -> config.chatBridgeColor, (config, hex) -> config.chatBridgeColor = hex)
+            .requires(CHAT_BRIDGE));
 
     // ── Emojis ───────────────────────────────────────────────────────────
 

@@ -63,12 +63,14 @@ class ModConfigTest {
     void loadResetsOutOfRangeThresholds() throws Exception {
         Path configPath = tempDir.resolve("avoutils.json");
         Files.writeString(configPath,
-                "{\"guildStorageEmeraldThresholdPercent\":0,\"guildStorageAspectThresholdPercent\":150}");
+                "{\"guildStorageEmeraldThresholdPercent\":0,\"guildStorageAspectThresholdPercent\":150,"
+                        + "\"chatBridgeColor\":\"invalid\"}");
 
         ModConfig config = ModConfig.load(configPath);
 
         assertEquals(90, config.guildStorageEmeraldThresholdPercent);
         assertEquals(90, config.guildStorageAspectThresholdPercent);
+        assertEquals("#55FFFF", config.chatBridgeColor);
     }
 
     @Test
@@ -100,6 +102,7 @@ class ModConfigTest {
         assertNull(config.apiBaseUrl);
         assertEquals(BuildConfig.API_BASE_URL, config.getApiBaseUrl());
         assertTrue(config.chatBridgeEnabled);
+        assertEquals("#55FFFF", config.chatBridgeColor);
         assertTrue(config.emojiEnabled);
         assertTrue(config.emojiAutocompleteEnabled);
         assertTrue(config.guildStorageNotifsEnabled);
@@ -113,6 +116,7 @@ class ModConfigTest {
         ModConfig original = new ModConfig();
         original.apiBaseUrl = "http://localhost:8080";
         original.chatBridgeEnabled = false;
+        original.chatBridgeColor = "#5865F2";
         original.guildStorageEmeraldThresholdPercent = 42;
 
         String json = GSON.toJson(original);
@@ -120,6 +124,7 @@ class ModConfigTest {
 
         assertEquals("http://localhost:8080", restored.apiBaseUrl);
         assertFalse(restored.chatBridgeEnabled);
+        assertEquals("#5865F2", restored.chatBridgeColor);
         assertEquals(42, restored.guildStorageEmeraldThresholdPercent);
     }
 

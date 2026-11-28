@@ -10,9 +10,9 @@ import info.avicia.avoutils.core.chat.GuildChat;
 import info.avicia.avoutils.core.chat.RaidDetector;
 import info.avicia.avoutils.core.chat.RewardDetector;
 import info.avicia.avoutils.core.config.ModConfig;
+import info.avicia.avoutils.core.config.Settings;
 import info.avicia.avoutils.core.util.Deduplicator;
 import info.avicia.avoutils.core.util.PacketTextNormalizer;
-import info.avicia.avoutils.core.util.WynnPillUtil;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy.Scope;
 import info.avicia.avoutils.core.websocket.AvoWebSocketManager;
 import java.util.HashSet;
@@ -21,12 +21,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
 
 /**
  * Coordinates the chat bridge between in-game Wynncraft chat/events and the Avicia gateway.
@@ -92,7 +89,10 @@ public class ChatBridgeFeature implements AvoFeature {
         ws.registerListener(EVT_BRIDGE_STATUS, this::onBridgeStatus);
         ws.registerConnectionDemand("chatbridge", this::isBridgeActive);
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> territoryDetector.reset());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            territoryDetector.reset();
+            ChatBridgeLineTracker.reset();
+        });
 
         AvoUtilsMod.LOGGER.info("[AvoUtils] [ChatBridge] Initialized.");
     }
@@ -101,6 +101,7 @@ public class ChatBridgeFeature implements AvoFeature {
     public void onServerScopeChanged(Scope newScope) {
         if (newScope != Scope.MAIN) {
             territoryDetector.reset();
+            ChatBridgeLineTracker.reset();
         }
     }
 
@@ -254,50 +255,38 @@ public class ChatBridgeFeature implements AvoFeature {
         if (!isBridgeActive() || !json.has("username") || !json.has("message")) {
             return;
         }
-        if (Minecraft.getInstance().player == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) {
             return;
         }
         String username = json.get("username").getAsString();
         String message = json.get("message").getAsString();
-        MutableComponent formatted = formatDiscordChatComponent(username, message, wynntilsWorldCheck.getAsBoolean());
-        Minecraft.getInstance().player.displayClientMessage(formatted, false);
+        boolean wynntilsHandlesItems = wynntilsWorldCheck.getAsBoolean();
+        BridgeColorTheme theme = BridgeColorTheme.of(Settings.CHAT_BRIDGE_COLOR.getRgb(config));
+        Component continuationPrefix = ChatBridgeFormatter.continuationPrefix(theme);
+        List<String> lines = ChatBridgeFormatter.splitMessageLines(message);
+
+        for (int i = 0; i < lines.size(); i++) {
+            boolean useShield = i == 0 && ChatBridgeLineTracker.shouldUseShield();
+            MutableComponent formatted = i == 0
+                    ? ChatBridgeFormatter.formatSenderLine(username, lines.get(i), wynntilsHandlesItems, theme, useShield)
+                    : ChatBridgeFormatter.formatContinuationLine(lines.get(i), wynntilsHandlesItems, theme);
+            ChatBridgeLineTracker.displayBridgeLine(
+                    formatted,
+                    continuationPrefix,
+                    useShield,
+                    () -> mc.player.displayClientMessage(formatted, false));
+        }
     }
 
     static MutableComponent formatDiscordChatComponent(String username, String message, boolean wynntilsHandlesItems) {
-        MutableComponent formatted = WynnPillUtil.createPrefixedPill("AvoBridge", false)
-                .append(Component.literal(username).withStyle(ChatFormatting.DARK_AQUA))
-                .append(Component.literal(": ").withStyle(ChatFormatting.DARK_AQUA));
+        return formatDiscordChatComponent(username, message, wynntilsHandlesItems, BridgeColorTheme.DEFAULT_RGB, true);
+    }
 
-        if (wynntilsHandlesItems) {
-            // LocalPlayer.displayClientMessage routes through ChatListener.handleSystemMessage,
-            // so Wynntils's ChatItemFeature natively decodes raw item strings into hoverable tooltips.
-            return formatted.append(Component.literal(message).withStyle(ChatFormatting.AQUA));
-        }
-
-        ItemEncodingDetector.Extraction extraction = ItemEncodingDetector.extract(message);
-        if (!extraction.hasItems()) {
-            return formatted.append(Component.literal(message).withStyle(ChatFormatting.AQUA));
-        }
-
-        List<String> parts = extraction.rawParts();
-        List<ItemEncodingDetector.DetectedItem> items = extraction.items();
-        Style fallbackItemStyle = Style.EMPTY
-                .withColor(ChatFormatting.GRAY)
-                .withItalic(true)
-                .withHoverEvent(new HoverEvent.ShowText(
-                        Component.literal("Wynntils shared item (join a Wynncraft world with Wynntils to view)")
-                                .withStyle(ChatFormatting.GRAY)));
-
-        for (int i = 0; i < parts.size(); i++) {
-            String part = parts.get(i);
-            if (!part.isEmpty()) {
-                formatted.append(Component.literal(part).withStyle(ChatFormatting.AQUA));
-            }
-            if (i < items.size()) {
-                formatted.append(Component.literal(items.get(i).fallbackLabel()).withStyle(fallbackItemStyle));
-            }
-        }
-        return formatted;
+    static MutableComponent formatDiscordChatComponent(
+            String username, String message, boolean wynntilsHandlesItems, int rgb, boolean useShield) {
+        return ChatBridgeFormatter.formatSenderLine(
+                username, message, wynntilsHandlesItems, BridgeColorTheme.of(rgb), useShield);
     }
 
     private void onBridgeStatus(JsonObject json) {

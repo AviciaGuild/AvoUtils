@@ -8,7 +8,7 @@ import info.avicia.avoutils.core.party.InGamePartyTracker;
 import info.avicia.avoutils.core.party.InviteHandler;
 import info.avicia.avoutils.core.gui.CompatibilityHelper;
 import info.avicia.avoutils.core.gui.FlatButtonWidget;
-import info.avicia.avoutils.core.gui.ModalOverlay;
+import info.avicia.avoutils.core.gui.ModalHost;
 import info.avicia.avoutils.core.gui.ScrollableListScreen;
 import info.avicia.avoutils.core.gui.UiIcons;
 import info.avicia.avoutils.core.gui.UiStyle;
@@ -59,7 +59,7 @@ public class PartyListScreen extends ScrollableListScreen {
     private static final int LIST_TOP = 50;
     private static final int SIDE_PADDING = 20;
 
-    private Screen activeModal = null;
+    private final ModalHost modalHost = new ModalHost();
     private String joinTargetLeaderName;
 
     public PartyListScreen(PartyFinderClient apiClient, PartyFinderPartySyncer partySyncer,
@@ -105,9 +105,7 @@ public class PartyListScreen extends ScrollableListScreen {
         applyScroll(parties.size() * ROW_HEIGHT, LIST_TOP, 0);
 
         // Re-initialize active modal if present on resize
-        if (activeModal instanceof ModalOverlay modal) {
-            modal.initModal(minecraft, width, height);
-        }
+        modalHost.resize(minecraft, width, height);
 
         // Register WebSocket listener
         AvoWebSocketManager.getInstance().unregisterListener("party_list_updated", partyListListener);
@@ -151,7 +149,7 @@ public class PartyListScreen extends ScrollableListScreen {
                 updateButtonVisibility();
 
                 // Auto-open detail modal for join target
-                if (joinTargetLeaderName != null && activeModal == null) {
+                if (joinTargetLeaderName != null && !modalHost.isOpen()) {
                     for (PartyData p : result) {
                         if (PlayerUtil.namesEqual(p.leaderName, joinTargetLeaderName)) {
                             openDetailModal(p);
@@ -224,32 +222,27 @@ public class PartyListScreen extends ScrollableListScreen {
     // ── Modal management ─────────────────────────────────────────────────
 
     public void openDetailModal(PartyData party) {
-        PartyDetailModal modal = new PartyDetailModal(this, apiClient, inviteHandler, party);
-        modal.initModal(minecraft, width, height);
-        setActiveModal(modal);
+        modalHost.open(new PartyDetailModal(this, apiClient, inviteHandler, party), minecraft, width, height);
     }
 
     private void openCreateModal() {
-        CreatePartyModal modal = new CreatePartyModal(this, apiClient);
-        modal.initModal(minecraft, width, height);
-        setActiveModal(modal);
+        modalHost.open(new CreatePartyModal(this, apiClient), minecraft, width, height);
     }
 
     public void openEditModal(PartyData party) {
-        CreatePartyModal modal = new CreatePartyModal(this, apiClient, party);
-        modal.initModal(minecraft, width, height);
-        setActiveModal(modal);
+        modalHost.open(new CreatePartyModal(this, apiClient, party), minecraft, width, height);
     }
 
     public void setActiveModal(Screen modal) {
-        if (this.activeModal != modal && this.activeModal instanceof ModalOverlay overlay) {
-            overlay.onCloseModal();
+        if (modal == null) {
+            modalHost.close();
+        } else {
+            modalHost.open(modal, minecraft, width, height);
         }
-        this.activeModal = modal;
     }
 
     public void closeModal() {
-        setActiveModal(null);
+        modalHost.close();
         fetchParties();
     }
 
@@ -257,7 +250,7 @@ public class PartyListScreen extends ScrollableListScreen {
         closed = true;
         fetchQueued = false;
         AvoWebSocketManager.getInstance().unregisterListener("party_list_updated", partyListListener);
-        setActiveModal(null);
+        modalHost.close();
     }
 
     @Override
@@ -295,10 +288,7 @@ public class PartyListScreen extends ScrollableListScreen {
         super.render(context, mouseX, mouseY, delta);
 
         // Modal overlay on top of everything
-        if (activeModal != null) {
-            context.fill(0, 0, width, height, UiStyle.MODAL_OVERLAY);
-            activeModal.render(context, mouseX, mouseY, delta);
-        }
+        modalHost.render(context, width, height, mouseX, mouseY, delta);
     }
 
     private void renderPartyList(GuiGraphics context, int mouseX, int mouseY) {
@@ -371,8 +361,8 @@ public class PartyListScreen extends ScrollableListScreen {
         double mouseX = click.x();
         double mouseY = click.y();
         int button = click.button();
-        if (activeModal != null) {
-            return activeModal.mouseClicked(click, doubleClick);
+        if (modalHost.isOpen()) {
+            return modalHost.mouseClicked(click, doubleClick);
         }
 
         // Check if a party row was clicked
@@ -391,8 +381,8 @@ public class PartyListScreen extends ScrollableListScreen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (activeModal != null) {
-            return activeModal.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        if (modalHost.isOpen()) {
+            return modalHost.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
         }
         if (errorMessage != null) {
             return false;
@@ -405,16 +395,16 @@ public class PartyListScreen extends ScrollableListScreen {
     // the modal's slider never sees them
     @Override
     public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
-        if (activeModal != null) {
-            return activeModal.mouseDragged(click, deltaX, deltaY);
+        if (modalHost.isOpen()) {
+            return modalHost.mouseDragged(click, deltaX, deltaY);
         }
         return super.mouseDragged(click, deltaX, deltaY);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent click) {
-        if (activeModal != null) {
-            return activeModal.mouseReleased(click);
+        if (modalHost.isOpen()) {
+            return modalHost.mouseReleased(click);
         }
         return super.mouseReleased(click);
     }
@@ -422,7 +412,7 @@ public class PartyListScreen extends ScrollableListScreen {
     @Override
     public boolean keyPressed(KeyEvent keyInput) {
         if (keyInput.isEscape()) {
-            if (activeModal != null) {
+            if (modalHost.isOpen()) {
                 closeModal();
             } else {
                 this.onClose();
@@ -430,8 +420,8 @@ public class PartyListScreen extends ScrollableListScreen {
             return true;
         }
 
-        if (activeModal != null) {
-            return activeModal.keyPressed(keyInput);
+        if (modalHost.isOpen()) {
+            return modalHost.keyPressed(keyInput);
         }
 
         if (errorMessage != null) {
@@ -443,8 +433,8 @@ public class PartyListScreen extends ScrollableListScreen {
 
     @Override
     public boolean charTyped(CharacterEvent charInput) {
-        if (activeModal != null) {
-            return activeModal.charTyped(charInput);
+        if (modalHost.isOpen()) {
+            return modalHost.charTyped(charInput);
         }
         if (errorMessage != null) {
             return false;
@@ -453,7 +443,7 @@ public class PartyListScreen extends ScrollableListScreen {
     }
 
     public void onInGamePartyChanged() {
-        if (activeModal instanceof CreatePartyModal createModal) {
+        if (modalHost.active() instanceof CreatePartyModal createModal) {
             createModal.onInGamePartyChanged();
         }
     }

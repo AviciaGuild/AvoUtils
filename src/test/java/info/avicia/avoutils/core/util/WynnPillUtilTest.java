@@ -79,6 +79,19 @@ class WynnPillUtilTest {
             assertTrue(pill.getString().startsWith("\uE010\u2064"));
             assertTrue(pill.getString().endsWith("\uE011\u2064"));
         }
+
+        @Test
+        void createSupportsArbitraryRgbTextColors() {
+            TextColor bg = TextColor.fromRgb(0x5865F2);
+            TextColor fg = TextColor.fromRgb(0xFFFFFF);
+            Component pill = WynnPillUtil.create("AVO", bg, fg);
+
+            assertEquals(bg, pill.getSiblings().get(0).getStyle().getColor());
+            assertEquals(fg, pill.getSiblings().get(2).getStyle().getColor());
+            assertTrue(pill.getString().contains("\uE040"));
+            assertTrue(pill.getString().contains("\uE055"));
+            assertTrue(pill.getString().contains("\uE04E"));
+        }
     }
 
     @Nested
@@ -162,6 +175,17 @@ class WynnPillUtilTest {
             Component badge = fallback.getSiblings().get(0);
             assertTrue(badge.getStyle().isBold());
             assertEquals(TextColor.fromLegacyFormat(ChatFormatting.GREEN), badge.getStyle().getColor());
+        }
+
+        @Test
+        void createFallbackSupportsArbitraryRgbTextColor() {
+            TextColor bg = TextColor.fromRgb(0x5865F2);
+            Component fallback = WynnPillUtil.create("AVO", bg, TextColor.fromRgb(0xFFFFFF));
+            assertEquals("[AVO]", fallback.getString());
+            assertFalse(fallback.getStyle().isBold());
+            Component badge = fallback.getSiblings().get(0);
+            assertTrue(badge.getStyle().isBold());
+            assertEquals(bg, badge.getStyle().getColor());
         }
     }
 

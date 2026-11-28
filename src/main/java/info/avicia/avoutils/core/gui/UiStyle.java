@@ -23,7 +23,18 @@ public final class UiStyle {
 
     // Borders
     public static final int BORDER_FAINT = 0x1A8A9CFE;
+    public static final int BORDER_DISABLED = 0x0A8A9CFE;
     public static final int BORDER_GREEN = 0x6600FF66;
+
+    // Controls (inputs, buttons, toggles, sliders)
+    public static final int INPUT_BACKGROUND = 0xFF14141E;
+    public static final int INPUT_BACKGROUND_FOCUSED = 0xFF1A1A28;
+    public static final int INPUT_BACKGROUND_DISABLED = 0xFF0E0E18;
+    public static final int BUTTON_BACKGROUND_HOVERED = 0xF22A2D3C;
+    public static final int TOGGLE_TRACK_OFF = 0xFF222232;
+    public static final int TOGGLE_TRACK_DISABLED_ON = 0xFF555577;
+    public static final int TOGGLE_TRACK_DISABLED_OFF = 0xFF181822;
+    public static final int SLIDER_FILL_DISABLED = 0xFF444466;
 
     // Pills
     public static final int PILL_BG_GREEN = 0x2200FF66;
@@ -46,6 +57,9 @@ public final class UiStyle {
 
     // Text
     public static final int TEXT_WHITE = 0xFFFFFFFF;
+    public static final int TEXT_INPUT = 0xFFD0D4E0;
+    public static final int TEXT_MUTED = 0xFFA0A5B5;
+    public static final int TEXT_DISABLED = 0xFF555566;
 
     private UiStyle() {
     }
