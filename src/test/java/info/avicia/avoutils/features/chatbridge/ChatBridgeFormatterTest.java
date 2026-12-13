@@ -1,19 +1,37 @@
 package info.avicia.avoutils.features.chatbridge;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.font.SpaceProvider;
+import com.mojang.serialization.JsonOps;
 import info.avicia.avoutils.core.util.WynnPillUtil;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import net.minecraft.client.gui.font.providers.GlyphProviderDefinition;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChatBridgeFormatterTest {
+
+    private static final int GUILD_AQUA = 0x55FFFF;
 
     @AfterEach
     void tearDown() {
@@ -28,7 +46,6 @@ class ChatBridgeFormatterTest {
         Component line = ChatBridgeFormatter.formatSenderLine("Alex", "hello guild", true, theme, true);
         String raw = line.getString();
 
-        assertTrue(raw.startsWith(ChatBridgeFormatter.WYNN_SHIELD + " "));
         assertFalse(raw.contains("\u203A\u203A"), "bridge messages must not include ››");
         assertTrue(raw.contains("\uE040")); // 'a'
         assertTrue(raw.contains("\uE055")); // 'v'
@@ -36,8 +53,9 @@ class ChatBridgeFormatterTest {
         assertTrue(raw.endsWith(" Alex: hello guild"));
 
         List<StyledSegment> segments = flatten(line);
-        assertEquals(ChatBridgeFormatter.WYNN_PREFIX_FONT, segments.get(0).style().getFont());
-        assertEquals(0x55FF55, segments.get(0).style().getColor().getValue());
+        StyledSegment gutter = visibleGutter(segments);
+        assertEquals(ChatBridgeFormatter.WYNN_SHIELD, gutter.text());
+        assertEquals(0x55FF55, gutter.style().getColor().getValue());
 
         StyledSegment userSeg = segments.stream().filter(s -> s.text().equals("Alex")).findFirst().orElseThrow();
         assertEquals(theme.usernameColor(), userSeg.style().getColor());
@@ -52,9 +70,9 @@ class ChatBridgeFormatterTest {
         BridgeColorTheme theme = BridgeColorTheme.of(0x0000AA);
 
         Component consecutive = ChatBridgeFormatter.formatSenderLine("Alex", "second msg", true, theme, false);
-        assertTrue(consecutive.getString().startsWith(ChatBridgeFormatter.WYNN_CONTINUATION + " "));
-        // Dark blue pill background flips pill label foreground to white for contrast
         List<StyledSegment> consecutiveSegments = flatten(consecutive);
+        assertEquals(ChatBridgeFormatter.WYNN_CONTINUATION, visibleGutter(consecutiveSegments).text());
+        // Dark blue pill background flips pill label foreground to white for contrast
         StyledSegment pillGlyph = consecutiveSegments.stream()
                 .filter(s -> s.text().contains("\uE040"))
                 .findFirst()
@@ -62,9 +80,80 @@ class ChatBridgeFormatterTest {
         assertEquals(0xFFFFFF, pillGlyph.style().getColor().getValue());
 
         Component continuation = ChatBridgeFormatter.formatContinuationLine("line two", true, theme);
-        assertTrue(continuation.getString().startsWith(ChatBridgeFormatter.WYNN_CONTINUATION + " "));
-        assertTrue(continuation.getString().endsWith("line two"));
+        assertEquals(ChatBridgeFormatter.WYNN_CONTINUATION, visibleGutter(flatten(continuation)).text());
+        assertTrue(continuation.getString().endsWith(" line two"));
         assertFalse(continuation.getString().contains("Alex"));
+    }
+
+    @Test
+    void recolouredWynncraftLinesOpenWithInvisibleAquaGutterForWynntilsGuildTab() {
+        WynnPillUtil.setUsePillOverride(true);
+
+        for (int rgb : new int[] {0x55FF55, 0xFFFF55, 0x5865F2, 0xFFFFFF, 0x000000, 0x55FFFE}) {
+            BridgeColorTheme theme = BridgeColorTheme.of(rgb);
+            assertOpensWithGuildMarker(
+                    ChatBridgeFormatter.formatSenderLine("Alex", "hi", true, theme, true),
+                    ChatBridgeFormatter.WYNN_SHIELD,
+                    rgb);
+            assertOpensWithGuildMarker(
+                    ChatBridgeFormatter.formatSenderLine("Alex", "hi", true, theme, false),
+                    ChatBridgeFormatter.WYNN_CONTINUATION,
+                    rgb);
+            assertOpensWithGuildMarker(
+                    ChatBridgeFormatter.formatContinuationLine("more", true, theme),
+                    ChatBridgeFormatter.WYNN_CONTINUATION,
+                    rgb);
+        }
+    }
+
+    @Test
+    void defaultColourWynncraftLinesNeedNoMarker() {
+        WynnPillUtil.setUsePillOverride(true);
+        BridgeColorTheme theme = BridgeColorTheme.of(BridgeColorTheme.DEFAULT_RGB);
+
+        Component sender = ChatBridgeFormatter.formatSenderLine("Alex", "hi", true, theme, true);
+        assertTrue(sender.getString().startsWith(ChatBridgeFormatter.WYNN_SHIELD + " "));
+        StyledSegment first = flatten(sender).get(0);
+        assertEquals(ChatBridgeFormatter.WYNN_PREFIX_FONT, first.style().getFont());
+        assertEquals(GUILD_AQUA, first.style().getColor().getValue());
+
+        Component continuation = ChatBridgeFormatter.formatContinuationLine("more", true, theme);
+        assertEquals(ChatBridgeFormatter.WYNN_CONTINUATION + " more", continuation.getString());
+    }
+
+    @Test
+    void wrappedLineRailCarriesNoMarker() {
+        WynnPillUtil.setUsePillOverride(true);
+
+        Component rail = ChatBridgeFormatter.continuationPrefix(BridgeColorTheme.of(0x55FF55));
+
+        assertEquals(ChatBridgeFormatter.WYNN_CONTINUATION + " ", rail.getString());
+    }
+
+    @Test
+    void guildMarkerFontGivesEveryGutterGlyphZeroWidth() throws IOException {
+        Identifier fontId = ((FontDescription.Resource) ChatBridgeFormatter.GUILD_MARKER_FONT).id();
+        String path = "/assets/" + fontId.getNamespace() + "/font/" + fontId.getPath() + ".json";
+
+        Map<Integer, Float> advances = new HashMap<>();
+        try (InputStream in = ChatBridgeFormatter.class.getResourceAsStream(path)) {
+            assertNotNull(in, "missing font definition " + path);
+            JsonObject root = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+            for (JsonElement provider : root.getAsJsonArray("providers")) {
+                GlyphProviderDefinition definition = GlyphProviderDefinition.Conditional.CODEC
+                        .parse(JsonOps.INSTANCE, provider)
+                        .getOrThrow()
+                        .definition();
+                advances.putAll(assertInstanceOf(SpaceProvider.Definition.class, definition).advances());
+            }
+        }
+
+        String gutterGlyphs = ChatBridgeFormatter.WYNN_SHIELD + ChatBridgeFormatter.WYNN_CONTINUATION;
+        gutterGlyphs.codePoints().forEach(codePoint -> assertEquals(
+                Float.valueOf(0f),
+                advances.get(codePoint),
+                () -> String.format("U+%04X must be defined with zero width", codePoint)));
     }
 
     @Test
@@ -109,5 +198,39 @@ class ChatBridgeFormatterTest {
             return Optional.empty();
         }, Style.EMPTY);
         return out;
+    }
+
+    /** The gutter the player sees: the first run drawn in Wynncraft's {@code chat/prefix} font. */
+    private static StyledSegment visibleGutter(List<StyledSegment> segments) {
+        return segments.stream()
+                .filter(s -> ChatBridgeFormatter.WYNN_PREFIX_FONT.equals(s.style().getFont()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /**
+     * Wynntils reads the first run's colour, formatting and text, so that run must be the plain
+     * aqua gutter glyphs, with the gutter in the chosen colour straight after it.
+     */
+    private static void assertOpensWithGuildMarker(Component line, String glyphs, int rgb) {
+        String colour = String.format("#%06X", rgb);
+        List<StyledSegment> segments = flatten(line);
+
+        StyledSegment marker = segments.get(0);
+        assertEquals(glyphs, marker.text(), colour);
+        assertEquals(ChatBridgeFormatter.GUILD_MARKER_FONT, marker.style().getFont(), colour);
+        assertEquals(GUILD_AQUA, marker.style().getColor().getValue(), colour);
+        assertFalse(
+                marker.style().isBold()
+                        || marker.style().isItalic()
+                        || marker.style().isUnderlined()
+                        || marker.style().isStrikethrough()
+                        || marker.style().isObfuscated(),
+                colour);
+
+        StyledSegment gutter = segments.get(1);
+        assertEquals(glyphs, gutter.text(), colour);
+        assertEquals(ChatBridgeFormatter.WYNN_PREFIX_FONT, gutter.style().getFont(), colour);
+        assertEquals(rgb, gutter.style().getColor().getValue(), colour);
     }
 }

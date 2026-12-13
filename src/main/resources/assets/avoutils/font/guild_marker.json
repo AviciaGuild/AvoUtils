@@ -1,0 +1,16 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "advances": {
+        "\uE001": 0,
+        "\uE002": 0,
+        "\uE006": 0,
+        "\uDAFF\uDFFC": 0,
+        "\uDAFF\uDFFE": 0,
+        "\uDAFF\uDFFF": 0,
+        "\uDB00\uDC06": 0
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 package info.avicia.avoutils.features.chatbridge;
 
+import info.avicia.avoutils.AvoUtilsMod;
 import info.avicia.avoutils.core.util.WynnPillUtil;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,6 +28,12 @@ public final class ChatBridgeFormatter {
     static final String WYNN_CONTINUATION = fromCodePoints(0xCFFFC, 0xE001, 0xD0006);
     static final String FALLBACK_GUTTER = "\u2502 ";
 
+    /** Aqua Wynncraft draws guild chat in. */
+    private static final int GUILD_CHAT_RGB = 0x55FFFF;
+    /** A font in which the gutter glyphs draw nothing and take no width. */
+    static final FontDescription GUILD_MARKER_FONT = new FontDescription.Resource(
+            Identifier.fromNamespaceAndPath(AvoUtilsMod.MOD_ID, "guild_marker"));
+
     private static final Style FALLBACK_ITEM_STYLE = Style.EMPTY
             .withColor(ChatFormatting.GRAY)
             .withItalic(true)
@@ -39,7 +46,11 @@ public final class ChatBridgeFormatter {
 
     /** Builds the leading left-gutter prefix: shield on a fresh run, or vertical continuation rail. */
     public static MutableComponent gutterPrefix(boolean shield, BridgeColorTheme theme) {
-        if (WynnPillUtil.canUsePill()) {
+        return gutterPrefix(shield, theme, WynnPillUtil.canUsePill());
+    }
+
+    private static MutableComponent gutterPrefix(boolean shield, BridgeColorTheme theme, boolean wynncraftGlyphs) {
+        if (wynncraftGlyphs) {
             Style prefixStyle = Style.EMPTY
                     .withFont(WYNN_PREFIX_FONT)
                     .withColor(theme.gutterColor());
@@ -51,7 +62,27 @@ public final class ChatBridgeFormatter {
                 .append(Component.literal(FALLBACK_GUTTER).setStyle(Style.EMPTY.withColor(theme.gutterColor())));
     }
 
-    /** Builds the continuation rail prefix for wrapped or consecutive bridge lines. */
+    /**
+     * Builds the gutter that opens a chat line. Wynntils treats a line as guild chat, and so shows
+     * it in its Guild tab, only when it starts with the gutter glyphs in guild aqua; the font they
+     * are in is ignored. A gutter in any other colour is therefore led by an invisible aqua copy.
+     */
+    private static MutableComponent lineGutter(boolean shield, BridgeColorTheme theme) {
+        boolean wynncraftGlyphs = WynnPillUtil.canUsePill();
+        MutableComponent gutter = gutterPrefix(shield, theme, wynncraftGlyphs);
+        if (!wynncraftGlyphs || theme.gutterColor().getValue() == GUILD_CHAT_RGB) {
+            return gutter;
+        }
+        Style markerStyle = Style.EMPTY.withFont(GUILD_MARKER_FONT).withColor(GUILD_CHAT_RGB);
+        return Component.empty()
+                .append(Component.literal(shield ? WYNN_SHIELD : WYNN_CONTINUATION).setStyle(markerStyle))
+                .append(gutter);
+    }
+
+    /**
+     * Builds the continuation rail drawn in front of the wrapped rows of a bridge line. It never
+     * opens a chat line, so it carries no invisible aqua copy.
+     */
     public static MutableComponent continuationPrefix(BridgeColorTheme theme) {
         return gutterPrefix(false, theme);
     }
@@ -67,7 +98,7 @@ public final class ChatBridgeFormatter {
         String safeMessage = message != null ? message : "";
 
         Style usernameStyle = Style.EMPTY.withColor(theme.usernameColor());
-        MutableComponent formatted = gutterPrefix(useShield, theme)
+        MutableComponent formatted = lineGutter(useShield, theme)
                 .append(WynnPillUtil.create(PILL_LABEL, theme.pillBackground(), theme.pillForeground()))
                 .append(Component.literal(" "))
                 .append(Component.literal(safeUsername).setStyle(usernameStyle))
@@ -82,7 +113,7 @@ public final class ChatBridgeFormatter {
             boolean wynntilsHandlesItems,
             BridgeColorTheme theme) {
         String safeLine = lineText != null ? lineText : "";
-        return appendMessageBody(continuationPrefix(theme), safeLine, wynntilsHandlesItems, theme);
+        return appendMessageBody(lineGutter(false, theme), safeLine, wynntilsHandlesItems, theme);
     }
 
     /** Builds a sample line for live colour preview in the config modal. */
