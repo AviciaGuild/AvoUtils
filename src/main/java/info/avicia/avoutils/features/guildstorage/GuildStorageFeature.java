@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
 /**
  * Tracks guild emerald/aspect storage and notifies on configurable threshold
  * crossings. Receives data from three sources:
- *   Menu scanning: absolute counts from guild manage menu lore
+ *   Menu scanning: absolute counts from item lore on the member list menu, while the player has it open
  *   Chat deltas: raid rewards (+emeralds/+aspects) and reward grants (-emeralds/-aspects)
  *   Remote snapshots: crowdsourced via AvoBot WebSocket relay
  */

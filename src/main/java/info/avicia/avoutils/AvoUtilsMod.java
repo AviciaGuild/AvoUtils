@@ -2,6 +2,7 @@ package info.avicia.avoutils;
 
 import info.avicia.avoutils.core.AvoFeature;
 import info.avicia.avoutils.core.config.ModConfig;
+import info.avicia.avoutils.features.allies.AllySnapshotFeature;
 import info.avicia.avoutils.features.anniparty.AnniPartyFeature;
 import info.avicia.avoutils.features.emojis.EmojiFeature;
 import info.avicia.avoutils.features.partyfinder.PartyFinderFeature;
@@ -52,6 +53,7 @@ public class AvoUtilsMod implements ClientModInitializer {
         registerFeature(new WarDetectorFeature());
         registerFeature(new GuildStorageFeature());
         registerFeature(new RewardsFeature());
+        registerFeature(new AllySnapshotFeature());
         registerFeature(new UpdateFeature());
 
         // Initialize all registered features
