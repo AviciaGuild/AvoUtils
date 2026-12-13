@@ -319,5 +319,160 @@ class PartyFinderPartySyncerTest {
             assertTrue(getKnownDiscordMembers().contains("bob"));
         }
     }
+
+    private static ApiResponse response(boolean ok, Boolean excluded) {
+        ApiResponse resp = new ApiResponse();
+        resp.ok = ok;
+        if (excluded != null) {
+            resp.data = new ApiResponse.ApiData();
+            resp.data.excluded = excluded;
+        }
+        return resp;
+    }
+
+    /** Leads party 999 as "Leader", with every other name being someone else, on a clock the test moves. */
+    private void leadParty(long[] now, MockedStatic<PlayerUtil> playerUtilStatic) {
+        playerUtilStatic.when(() -> PlayerUtil.isSelf(anyString())).thenReturn(false);
+        playerUtilStatic.when(() -> PlayerUtil.isSelf("Leader")).thenReturn(true);
+        playerUtilStatic.when(() -> PlayerUtil.normalizeName(anyString())).thenCallRealMethod();
+        playerUtilStatic.when(() -> PlayerUtil.namesEqual(anyString(), anyString())).thenCallRealMethod();
+        syncer.unregister();
+        syncer = new PartyFinderPartySyncer(apiClient, () -> now[0]);
+        syncer.trackParty(999L, List.of());
+    }
+
+    @Test
+    void aMemberTheBackendLeftOutIsNotTrackedAndNotOfferedAgainForAWhile() throws Exception {
+        long[] now = {1_000_000L};
+        try (MockedStatic<Minecraft> mcStatic = mockStatic(Minecraft.class);
+             MockedStatic<PlayerUtil> playerUtilStatic = mockStatic(PlayerUtil.class)) {
+            mcStatic.when(Minecraft::getInstance).thenReturn(null);
+            leadParty(now, playerUtilStatic);
+            when(apiClient.reserveIngame(anyLong(), anyString()))
+                    .thenReturn(CompletableFuture.completedFuture(response(true, true)));
+
+            // Random isn't in the guild or an allied guild: the backend answers ok, but left them out
+            invokeOnPartyListParsed(List.of("Leader", "Random"));
+            verify(apiClient, times(1)).reserveIngame(999L, "Random");
+            assertFalse(getKnownDiscordMembers().contains("random"));
+            assertFalse(getInGameSeenMembers().contains("random"));
+
+            // The next /party list doesn't offer them again
+            now[0] += PartyFinderPartySyncer.EXCLUDED_RECHECK_MS - 1;
+            invokeOnPartyListParsed(List.of("Leader", "Random"));
+            verify(apiClient, times(1)).reserveIngame(999L, "Random");
+
+            // They aren't in the listing, so there's nothing to remove when they leave in game
+            syncer.onMemberRemoved("Random");
+            invokeOnPartyListParsed(List.of("Leader"));
+            verify(apiClient, never()).kickMember(anyLong(), anyString());
+
+            // After a while the backend is asked again: they may have joined the guild since
+            now[0] += 1;
+            invokeOnPartyListParsed(List.of("Leader", "Random"));
+            verify(apiClient, times(2)).reserveIngame(999L, "Random");
+        }
+    }
+
+    @Test
+    void aMemberTheBackendCouldNotAddIsOfferedAgainOnTheNextPartyList() throws Exception {
+        long[] now = {1_000_000L};
+        try (MockedStatic<Minecraft> mcStatic = mockStatic(Minecraft.class);
+             MockedStatic<PlayerUtil> playerUtilStatic = mockStatic(PlayerUtil.class)) {
+            mcStatic.when(Minecraft::getInstance).thenReturn(null);
+            leadParty(now, playerUtilStatic);
+            // E.g. their guild couldn't be looked up, which is an error and not a member left out
+            when(apiClient.reserveIngame(anyLong(), anyString()))
+                    .thenReturn(CompletableFuture.completedFuture(response(false, null)))
+                    .thenReturn(CompletableFuture.failedFuture(new RuntimeException("timeout")))
+                    .thenReturn(CompletableFuture.completedFuture(response(true, null)));
+
+            invokeOnPartyListParsed(List.of("Leader", "Bob"));
+            assertFalse(getKnownDiscordMembers().contains("bob"));
+            invokeOnPartyListParsed(List.of("Leader", "Bob"));
+            assertFalse(getKnownDiscordMembers().contains("bob"));
+            invokeOnPartyListParsed(List.of("Leader", "Bob"));
+
+            verify(apiClient, times(3)).reserveIngame(999L, "Bob");
+            assertTrue(getKnownDiscordMembers().contains("bob"));
+            assertTrue(getInGameSeenMembers().contains("bob"));
+        }
+    }
+
+    @Test
+    void aMemberWhoGotASlotIsNotTakenForOneLeftOut() throws Exception {
+        long[] now = {1_000_000L};
+        try (MockedStatic<Minecraft> mcStatic = mockStatic(Minecraft.class);
+             MockedStatic<PlayerUtil> playerUtilStatic = mockStatic(PlayerUtil.class)) {
+            mcStatic.when(Minecraft::getInstance).thenReturn(null);
+            leadParty(now, playerUtilStatic);
+            // A reserved slot's data has the party, and "already in the party" has no data at all
+            when(apiClient.reserveIngame(anyLong(), anyString()))
+                    .thenReturn(CompletableFuture.completedFuture(response(true, false)))
+                    .thenReturn(CompletableFuture.completedFuture(response(true, null)));
+            when(apiClient.kickMember(anyLong(), anyString()))
+                    .thenReturn(CompletableFuture.completedFuture(response(true, null)));
+
+            invokeOnPartyListParsed(List.of("Leader", "Alice", "Bob"));
+            assertTrue(getKnownDiscordMembers().containsAll(Set.of("alice", "bob")));
+
+            invokeOnPartyListParsed(List.of("Leader"));
+            verify(apiClient).kickMember(999L, "alice");
+            verify(apiClient).kickMember(999L, "bob");
+        }
+    }
+
+    @Test
+    void whoWasLeftOutIsForgottenWithTheParty() throws Exception {
+        long[] now = {1_000_000L};
+        try (MockedStatic<Minecraft> mcStatic = mockStatic(Minecraft.class);
+             MockedStatic<PlayerUtil> playerUtilStatic = mockStatic(PlayerUtil.class)) {
+            mcStatic.when(Minecraft::getInstance).thenReturn(null);
+            leadParty(now, playerUtilStatic);
+            when(apiClient.reserveIngame(anyLong(), anyString()))
+                    .thenReturn(CompletableFuture.completedFuture(response(true, true)));
+
+            invokeOnPartyListParsed(List.of("Leader", "Random"));
+            verify(apiClient, times(1)).reserveIngame(999L, "Random");
+
+            // A new party asks about its in-game members anew
+            syncer.clearTracking();
+            syncer.trackParty(1000L, List.of());
+            invokeOnPartyListParsed(List.of("Leader", "Random"));
+            verify(apiClient, times(1)).reserveIngame(1000L, "Random");
+        }
+    }
+
+    @Test
+    void aLeftOutMemberTheLeaderListsAnywayIsTrackedLikeAnyOther() throws Exception {
+        long[] now = {1_000_000L};
+        try (MockedStatic<Minecraft> mcStatic = mockStatic(Minecraft.class);
+             MockedStatic<PlayerUtil> playerUtilStatic = mockStatic(PlayerUtil.class)) {
+            mcStatic.when(Minecraft::getInstance).thenReturn(null);
+            leadParty(now, playerUtilStatic);
+            when(apiClient.reserveIngame(anyLong(), anyString()))
+                    .thenReturn(CompletableFuture.completedFuture(response(true, true)));
+            when(apiClient.kickMember(anyLong(), anyString()))
+                    .thenReturn(CompletableFuture.completedFuture(response(true, null)));
+
+            invokeOnPartyListParsed(List.of("Leader", "Random"));
+
+            // The leader reserves a slot for Random by name: now the listing has them
+            PartyData updated = new PartyData();
+            updated.partyId = 999L;
+            updated.leaderName = "Leader";
+            updated.members = new LinkedHashMap<>();
+            PartyData.MemberData random = new PartyData.MemberData();
+            random.name = "Random";
+            updated.members.put("reserved:1", random);
+            syncer.syncFromOwnedParty(updated);
+            invokeOnPartyListParsed(List.of("Leader", "Random"));
+            verify(apiClient, times(1)).reserveIngame(999L, "Random");
+
+            // So leaving the in-game party takes them off the listing again
+            invokeOnPartyListParsed(List.of("Leader"));
+            verify(apiClient).kickMember(999L, "random");
+        }
+    }
 }
 

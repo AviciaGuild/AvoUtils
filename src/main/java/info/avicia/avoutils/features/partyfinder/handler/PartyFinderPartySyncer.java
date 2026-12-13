@@ -11,18 +11,26 @@ import info.avicia.avoutils.features.partyfinder.api.PartyFinderClient;
 import info.avicia.avoutils.features.partyfinder.gui.PartyListScreen;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import net.minecraft.client.Minecraft;
 
 /**
  * Partyfinder-specific side effects for in-game party tracking.
  * Performs the auto-reserve and auto-kick behavior when the local player leads an active party.
+ * The backend decides who gets a slot that way: only members of the guild and of allied guilds, so a leader can
+ * raid with other players without them filling the listing.
  */
 public class PartyFinderPartySyncer {
 
+    /** How long an in-game member the backend left out of the listing isn't offered to it again. */
+    static final long EXCLUDED_RECHECK_MS = 5 * 60_000L;
+
     private final PartyFinderClient apiClient;
+    private final LongSupplier clock;
     private final Consumer<List<String>> partyListListener = this::onPartyListParsed;
     private final Consumer<String> memberRemovedListener = this::onMemberRemoved;
 
@@ -39,8 +47,17 @@ public class PartyFinderPartySyncer {
     private final Set<String> inFlightKicks = ConcurrentHashMap.newKeySet();
     private final Set<String> inFlightReserves = ConcurrentHashMap.newKeySet();
 
+    // In-game members the backend left out of the listing because they aren't in the guild or an allied guild
+    // (lower-case), with the time until which they aren't offered again
+    private final Map<String, Long> excludedUntil = new ConcurrentHashMap<>();
+
     public PartyFinderPartySyncer(PartyFinderClient apiClient) {
+        this(apiClient, System::currentTimeMillis);
+    }
+
+    PartyFinderPartySyncer(PartyFinderClient apiClient, LongSupplier clock) {
         this.apiClient = apiClient;
+        this.clock = clock;
         InGamePartyTracker tracker = InGamePartyTracker.getInstance();
         tracker.addPartyListListener(partyListListener);
         tracker.addMemberRemovedListener(memberRemovedListener);
@@ -125,6 +142,7 @@ public class PartyFinderPartySyncer {
         inGameSeenMembers.clear();
         inFlightKicks.clear();
         inFlightReserves.clear();
+        excludedUntil.clear();
     }
 
     /**
@@ -136,7 +154,8 @@ public class PartyFinderPartySyncer {
     }
 
     /**
-     * Begin tracking a newly created party with initial in-game member names.
+     * Begin tracking a newly created party with the in-game members it was listed with: those the backend gave a
+     * slot. It leaves out the ones who aren't in the guild or an allied guild.
      */
     public void trackParty(long partyId, Iterable<String> initialMembers) {
         this.trackedPartyId = partyId;
@@ -265,7 +284,7 @@ public class PartyFinderPartySyncer {
             }
 
             if (!knownDiscordMembers.contains(lowerName)) {
-                if (!inFlightReserves.add(lowerName)) {
+                if (isExcluded(lowerName) || !inFlightReserves.add(lowerName)) {
                     continue;
                 }
                 AvoUtilsMod.LOGGER.info("[AvoUtils] [PartyFinder] Auto-reserving from /party list: {}", name);
@@ -273,7 +292,17 @@ public class PartyFinderPartySyncer {
                 inGameSeenMembers.add(lowerName);
                 apiClient.reserveIngame(partyId, name).whenComplete((resp, ex) -> {
                     inFlightReserves.remove(lowerName);
-                    if ((ex != null || resp == null || !resp.ok) && trackedPartyId == partyId) {
+                    if (trackedPartyId != partyId) {
+                        return;
+                    }
+                    boolean failed = ex != null || resp == null || !resp.ok;
+                    boolean excluded = !failed && resp.data != null && Boolean.TRUE.equals(resp.data.excluded);
+                    if (excluded) {
+                        AvoUtilsMod.LOGGER.info(
+                                "[AvoUtils] [PartyFinder] Not listing {}: not in the guild or an allied guild", name);
+                        excludedUntil.put(lowerName, clock.getAsLong() + EXCLUDED_RECHECK_MS);
+                    }
+                    if (failed || excluded) {
                         knownDiscordMembers.remove(lowerName);
                         inGameSeenMembers.remove(lowerName);
                     }
@@ -296,6 +325,22 @@ public class PartyFinderPartySyncer {
         for (String name : toRemove) {
             kickTrackedMember(partyId, name);
         }
+    }
+
+    /**
+     * Whether the backend left this member out of the listing recently. It's asked again after a while: the member
+     * may have joined the guild or an allied one, or their guild may have become an ally.
+     */
+    private boolean isExcluded(String lowerName) {
+        Long until = excludedUntil.get(lowerName);
+        if (until == null) {
+            return false;
+        }
+        if (clock.getAsLong() < until) {
+            return true;
+        }
+        excludedUntil.remove(lowerName);
+        return false;
     }
 
     private void kickTrackedMember(long partyId, String playerName) {

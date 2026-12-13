@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -46,6 +47,31 @@ class PartyFinderClientTest {
         ApiResponse parsed = parseResponse(response);
         assertFalse(parsed.ok);
         assertTrue(parsed.error.contains("Failed to parse response"));
+    }
+
+    @Test
+    void parseResponseReadsWhichInGameMembersWereListedAndLeftOut() throws Exception {
+        HttpResponse<String> response = mock(HttpResponse.class);
+
+        when(response.body()).thenReturn("{\"ok\":true,\"data\":{\"party_id\":42,\"ingame_members\":[\"Alice\"]}}");
+        ApiResponse created = parseResponse(response);
+        assertEquals(42L, created.data.partyId);
+        assertEquals(List.of("Alice"), created.data.ingameMembers);
+        assertNull(created.data.excluded);
+
+        when(response.body()).thenReturn("{\"ok\":true,\"message\":\"Left out.\",\"data\":{\"excluded\":true}}");
+        ApiResponse leftOut = parseResponse(response);
+        assertTrue(leftOut.ok);
+        assertEquals(Boolean.TRUE, leftOut.data.excluded);
+
+        // A backend from before members were left out sends neither
+        when(response.body()).thenReturn("{\"ok\":true,\"data\":{\"party_id\":42}}");
+        ApiResponse older = parseResponse(response);
+        assertNull(older.data.ingameMembers);
+        assertNull(older.data.excluded);
+
+        when(response.body()).thenReturn("{\"ok\":true,\"message\":\"Bob is already in the party.\",\"data\":null}");
+        assertNull(parseResponse(response).data);
     }
 
     @Test

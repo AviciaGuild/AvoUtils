@@ -348,7 +348,10 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
                     submitting = false;
                     if (resp.ok) {
                         if (resp.data != null && resp.data.partyId != null) {
-                            parent.getPartySyncer().trackParty(resp.data.partyId, initialInGameMembers);
+                            // The backend only lists the in-game members in the guild or an allied guild
+                            List<String> listed = resp.data.ingameMembers != null
+                                    ? resp.data.ingameMembers : initialInGameMembers;
+                            parent.getPartySyncer().trackParty(resp.data.partyId, listed);
                         }
                         parent.closeModal();
                     } else {
