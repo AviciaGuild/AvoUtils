@@ -10,17 +10,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Reads Wynncraft's guild menus: which one is open, the members' heads, their reward keys and the page buttons.
- * Works on plain {@link MenuItem}s, so it's tested without a game.
+ * Reads the guild's member list: whether it's the open menu, the members' heads, their reward keys and the page
+ * buttons. Works on plain {@link MenuItem}s, so it's tested without a game.
  */
 public final class GuildRewardMenu {
     static final String GUILD = "Avicia";
 
     private static final Pattern REWARD_ACTION = Pattern.compile(
             "(?i)^press\\s+([1-9])\\s+to\\s+send\\s+([\\d, ]+|an?|one)\\s+(.+?)$");
-    private static final String GUILD_ENTRY_PREFIX = GUILD.toLowerCase(Locale.ROOT) + " [lv.";
-
-    public enum GuildScreen { MANAGE, MEMBERS }
 
     /**
      * An item in the open menu, with its raw texts. {@code profileId} and {@code profileName} come from a player
@@ -34,12 +31,9 @@ public final class GuildRewardMenu {
     private GuildRewardMenu() {
     }
 
-    /** Which guild menu a container title belongs to, or null for any other container. */
-    public static GuildScreen screenOf(String title) {
-        String normalized = PacketTextNormalizer.normalizeForParsing(title);
-        if (normalized.equalsIgnoreCase(GUILD + ": Manage")) return GuildScreen.MANAGE;
-        if (normalized.equalsIgnoreCase(GUILD + ": Members")) return GuildScreen.MEMBERS;
-        return null;
+    /** Whether a container title is the guild's member list. */
+    public static boolean isMemberList(String title) {
+        return PacketTextNormalizer.normalizeForParsing(title).equalsIgnoreCase(GUILD + ": Members");
     }
 
     /** The member list's heads are in rows 0-4, columns 2-8. */
@@ -116,15 +110,6 @@ public final class GuildRewardMenu {
             if (isMemberSlot(item.slot()) && (first == null || item.slot() < first.slot())) first = item;
         }
         return first;
-    }
-
-    /** The Manage menu's guild item ("Avicia [Lv. …]"), which opens the member list. */
-    public static MenuItem findGuildEntry(List<MenuItem> items) {
-        for (MenuItem item : items) {
-            String name = PacketTextNormalizer.normalizeForParsing(item.name()).toLowerCase(Locale.ROOT);
-            if (name.startsWith(GUILD_ENTRY_PREFIX)) return item;
-        }
-        return null;
     }
 
     public static MenuItem findNextPage(List<MenuItem> items) {

@@ -1,7 +1,6 @@
 package info.avicia.avoutils.features.rewards.menu;
 
 import info.avicia.avoutils.features.rewards.RewardKind;
-import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.GuildScreen;
 import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.MenuItem;
 import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.RewardAction;
 import java.util.List;
@@ -26,12 +25,13 @@ class GuildRewardMenuTest {
     }
 
     @Test
-    void recognizesTheGuildScreensByTitle() {
-        assertEquals(GuildScreen.MANAGE, GuildRewardMenu.screenOf("Avicia: Manage"));
-        assertEquals(GuildScreen.MEMBERS, GuildRewardMenu.screenOf("§f\uE000 Avicia: Members"));
-        assertNull(GuildRewardMenu.screenOf("Avicia: Bank"));
-        assertNull(GuildRewardMenu.screenOf("Otherguild: Members"));
-        assertNull(GuildRewardMenu.screenOf(null));
+    void recognizesTheMemberListByItsTitle() {
+        assertTrue(GuildRewardMenu.isMemberList("Avicia: Members"));
+        assertTrue(GuildRewardMenu.isMemberList("§f\uE000 Avicia: Members"));
+        assertFalse(GuildRewardMenu.isMemberList("Avicia: Manage"));
+        assertFalse(GuildRewardMenu.isMemberList("Avicia: Bank"));
+        assertFalse(GuildRewardMenu.isMemberList("Otherguild: Members"));
+        assertFalse(GuildRewardMenu.isMemberList(null));
     }
 
     @Test
@@ -104,15 +104,12 @@ class GuildRewardMenuTest {
     }
 
     @Test
-    void findsTheGuildEntryAndThePageItemsByName() {
-        List<MenuItem> items = List.of(item(4, "§bAvicia §7[Lv. 120]"), item(10, "§a§lPrevious Page"),
-                item(28, "§a§lNext Page"));
+    void findsThePageItemsByName() {
+        List<MenuItem> items = List.of(item(10, "§a§lPrevious Page"), item(28, "§a§lNext Page"));
 
-        assertEquals(4, GuildRewardMenu.findGuildEntry(items).slot());
         assertEquals(28, GuildRewardMenu.findNextPage(items).slot());
         assertEquals(10, GuildRewardMenu.findPreviousPage(items).slot());
         assertNull(GuildRewardMenu.findPreviousPage(List.of(item(10, "Guild Bank"))));
-        assertNull(GuildRewardMenu.findGuildEntry(List.of(item(4, "Otherguild [Lv. 120]"))));
     }
 
     @Test

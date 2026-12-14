@@ -4,7 +4,6 @@ import info.avicia.avoutils.core.chat.GuildChat;
 import info.avicia.avoutils.core.chat.RewardDetector;
 import info.avicia.avoutils.core.util.PacketTextNormalizer;
 import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu;
-import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.GuildScreen;
 import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.MenuItem;
 import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.RewardAction;
 import java.util.List;
@@ -16,10 +15,10 @@ import java.util.regex.Pattern;
 import net.minecraft.network.chat.Component;
 
 /**
- * Hands out tomes, aspects or emeralds to one member by pressing Wynncraft's reward key on their head in the guild
- * menus: one press per unit at each reward's pace ({@link #pressIntervalTicks}), never re-sent, so a run can't hand out
- * more than owed. A grant counts once it shows up in guild chat; anything that doesn't stays pending. Driven by
- * client ticks; the game is behind {@link Game}, so tests can play it.
+ * Hands out tomes, aspects or emeralds to one member by pressing Wynncraft's reward key on their head in the guild's
+ * member list: one press per unit at each reward's pace ({@link #pressIntervalTicks}), never re-sent, so a run can't
+ * hand out more than owed. A grant counts once it shows up in guild chat; anything that doesn't stays pending. Driven
+ * by client ticks; the game is behind {@link Game}, so tests can play it.
  */
 public final class RewardDistributor {
     /** Confirmations still count for this long after pressing stops. */
@@ -33,10 +32,10 @@ public final class RewardDistributor {
             Pattern.compile("(?i)your guild does not have enough .+? to send a reward");
     private static final Pattern NO_PERMISSION = Pattern.compile("(?i)you do not have permission to send this reward");
 
-    /** The open guild menu and the local player, as the distributor needs them. */
+    /** The open menu and the local player, as the distributor needs them. */
     public interface Game {
-        /** The guild menu that's open, or null if none is. */
-        GuildScreen screen();
+        /** Whether the open menu is the guild's member list. */
+        boolean memberListOpen();
 
         int containerId();
 
@@ -138,19 +137,13 @@ public final class RewardDistributor {
         throw new IllegalArgumentException(kind + " is handed out by trading, not by the mod");
     }
 
-    /** Opens the member list if the Manage menu is open; the search starts on the next tick. */
+    /** The member list must be open; the search starts on the next tick. */
     public void start() {
-        GuildScreen screen = game.screen();
-        if (screen == GuildScreen.MEMBERS) {
+        if (game.memberListOpen()) {
             transition(State.FINDING_HEAD);
-            return;
+        } else {
+            fail("The menu was closed.", Outcome.INTERRUPTED);
         }
-        MenuItem entry = screen == GuildScreen.MANAGE ? GuildRewardMenu.findGuildEntry(game.items()) : null;
-        if (entry == null) {
-            fail("Can't find the guild's member list in this menu.", Outcome.INTERRUPTED);
-            return;
-        }
-        clickAndWait(entry.slot());
     }
 
     public boolean isRunning() {
@@ -182,9 +175,7 @@ public final class RewardDistributor {
         if (state == State.DONE) return;
         now++;
         ticksInState++;
-        GuildScreen screen = game.screen();
-        boolean menuGone = state == State.WAITING ? screen == null : screen != GuildScreen.MEMBERS;
-        if (state != State.COUNTING_LATE && menuGone) {
+        if (state != State.COUNTING_LATE && !game.memberListOpen()) {
             endWith("The menu was closed.", Outcome.INTERRUPTED);
             return;
         }
@@ -279,7 +270,7 @@ public final class RewardDistributor {
             stableTicks++;
         }
         boolean changed = !mustChange || containerId != containerIdBefore || stateId != stateIdBefore;
-        if (changed && stableTicks >= MENU_STABLE_TICKS && game.screen() == GuildScreen.MEMBERS) {
+        if (changed && stableTicks >= MENU_STABLE_TICKS) {
             transition(State.FINDING_HEAD);
         } else if (ticksInState >= MENU_TIMEOUT_TICKS) {
             endWith("The member list didn't load.", Outcome.INTERRUPTED);

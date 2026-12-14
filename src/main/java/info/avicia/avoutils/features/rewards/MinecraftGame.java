@@ -4,7 +4,6 @@ import info.avicia.avoutils.AvoUtilsMod;
 import info.avicia.avoutils.core.util.ItemUtil;
 import info.avicia.avoutils.core.util.PlayerUtil;
 import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu;
-import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.GuildScreen;
 import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.MenuItem;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import java.util.ArrayList;
@@ -35,10 +34,9 @@ final class MinecraftGame implements RewardDistributor.Game {
     }
 
     @Override
-    public GuildScreen screen() {
+    public boolean memberListOpen() {
         return Minecraft.getInstance().screen instanceof AbstractContainerScreen<?> screen
-                ? GuildRewardMenu.screenOf(screen.getTitle().getString())
-                : null;
+                && GuildRewardMenu.isMemberList(screen.getTitle().getString());
     }
 
     @Override

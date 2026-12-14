@@ -1,7 +1,6 @@
 package info.avicia.avoutils.features.rewards;
 
 import info.avicia.avoutils.features.rewards.RewardDistributor.Outcome;
-import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.GuildScreen;
 import info.avicia.avoutils.features.rewards.menu.GuildRewardMenu.MenuItem;
 import info.avicia.avoutils.testutil.TextFixtures;
 import java.util.ArrayList;
@@ -40,9 +39,9 @@ class RewardDistributorTest {
         }
     };
 
-    /** A guild menu that answers clicks the way a test sets up. */
+    /** The member list, which answers clicks the way a test sets up. */
     private static final class FakeGame implements RewardDistributor.Game {
-        GuildScreen screen = GuildScreen.MEMBERS;
+        boolean memberListOpen = true;
         int containerId = 1;
         int stateId = 1;
         List<MenuItem> items = new ArrayList<>();
@@ -57,8 +56,8 @@ class RewardDistributorTest {
         }
 
         @Override
-        public GuildScreen screen() {
-            return screen;
+        public boolean memberListOpen() {
+            return memberListOpen;
         }
 
         @Override
@@ -262,23 +261,15 @@ class RewardDistributorTest {
     }
 
     @Test
-    void opensTheMemberListFromManageAndWaitsUntilItStopsChanging() {
-        game.screen = GuildScreen.MANAGE;
-        game.items = List.of(item(4, "§bAvicia §7[Lv. 120]"));
-        RewardDistributor run = start(RewardKind.TOME, 1);
-        assertEquals(List.of("click 4"), game.actions);
-        ticks(run, 10);
-
-        game.screen = GuildScreen.MEMBERS;
-        game.containerId = 2;
+    void doesNotStartWithoutTheMemberListOpen() {
+        game.memberListOpen = false;
         game.items = List.of(head(3, "Steve", STEVE_ID));
-        ticks(run, 1);
-        game.stateId++; // the rest of the page arrives a tick later
-        ticks(run, 4);
-        assertTrue(presses().isEmpty());
-        ticks(run, 3);
+        RewardDistributor run = start(RewardKind.TOME, 1);
 
-        assertEquals(List.of("click 4", "press 3 key 2"), game.actions);
+        assertFalse(run.isRunning());
+        assertEquals("The menu was closed.", result);
+        assertEquals(Outcome.INTERRUPTED, outcome);
+        assertTrue(game.actions.isEmpty());
     }
 
     @Test
@@ -293,6 +284,22 @@ class RewardDistributorTest {
         ticks(run, 5);
         assertTrue(presses().isEmpty());
         ticks(run, 2);
+
+        assertEquals(List.of("click 28", "press 2 key 1"), game.actions);
+    }
+
+    @Test
+    void waitsUntilAPageThatArrivesInPartsStopsChanging() {
+        List<MenuItem> page2 = List.of(item(10, "Previous Page"), head(2, "Steve", STEVE_ID));
+        game.items = List.of(head(2, "Alex", null), item(28, "Next Page"));
+        game.onClick = slot -> game.show(page2);
+        RewardDistributor run = start(RewardKind.ASPECT, 1);
+
+        ticks(run, 2);
+        game.stateId++; // the rest of the page arrives a tick later
+        ticks(run, 6);
+        assertTrue(presses().isEmpty());
+        ticks(run, 1);
 
         assertEquals(List.of("click 28", "press 2 key 1"), game.actions);
     }
@@ -409,7 +416,7 @@ class RewardDistributorTest {
         game.items = List.of(head(3, "Steve", STEVE_ID));
         RewardDistributor run = start(RewardKind.TOME, 2);
 
-        game.screen = null;
+        game.memberListOpen = false;
         ticks(run, 1);
 
         assertEquals("The menu was closed.", result);
@@ -423,7 +430,7 @@ class RewardDistributorTest {
         RewardDistributor run = start(RewardKind.TOME, 2);
         ticks(run, 2);
 
-        game.screen = null;
+        game.memberListOpen = false;
         ticks(run, 1);
         run.onChat(guildLine("Chief rewarded a Guild Tome to Steve"));
         ticks(run, 1);

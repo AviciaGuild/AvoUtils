@@ -37,7 +37,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
- * The pending-rewards panel beside Wynncraft's guild menus, for guild management. Its state lives here, because each
+ * The pending-rewards panel beside the guild's member list, for guild management. Its state lives here, because each
  * guild menu is a new screen: the list from the bot, the stepper, the status line and the hand-out run. Runs, locks
  * and fetches happen only on Wynncraft's main servers.
  */
@@ -143,7 +143,7 @@ public class RewardsFeature implements AvoFeature {
 
     public void renderPanel(AbstractContainerScreen<?> screen, GuiGraphics graphics, int mouseX, int mouseY,
                             float delta, int leftPos, int topPos, int imageHeight) {
-        if (!isGuildScreen(screen) || notManagement || !WynncraftServerPolicy.isNetworkingAllowed()) return;
+        if (!isMemberList(screen) || notManagement || !WynncraftServerPolicy.isNetworkingAllowed()) return;
         if (screen != lastScreen) {
             lastScreen = screen;
             if (System.currentTimeMillis() - lastFetchStartMs >= LIST_MAX_AGE_MS) {
@@ -160,7 +160,7 @@ public class RewardsFeature implements AvoFeature {
 
     /** True if the click is used up: it was on the panel, or a run is going, which slot clicks would disturb. */
     public boolean onMouseClicked(AbstractContainerScreen<?> screen, MouseButtonEvent click, boolean doubleClick) {
-        if (!isGuildScreen(screen)) return false;
+        if (!isMemberList(screen)) return false;
         boolean onPanel = panel != null && panelVisible() && panel.mouseClicked(click, doubleClick);
         return onPanel || run != null;
     }
@@ -168,26 +168,26 @@ public class RewardsFeature implements AvoFeature {
     /** During a run, releases are swallowed too: vanilla can still send a click from one, e.g. after a double click. */
     public boolean onMouseReleased(AbstractContainerScreen<?> screen, MouseButtonEvent click) {
         boolean endedDrag = panel != null && panel.mouseReleased(click);
-        return (endedDrag || run != null) && isGuildScreen(screen);
+        return (endedDrag || run != null) && isMemberList(screen);
     }
 
     /** Drags of the panel's slider; the menu doesn't see them. */
     public boolean onMouseDragged(AbstractContainerScreen<?> screen, MouseButtonEvent event, double dragX,
                                   double dragY) {
-        return isGuildScreen(screen) && panel != null && panelVisible() && panel.mouseDragged(event, dragX, dragY);
+        return isMemberList(screen) && panel != null && panelVisible() && panel.mouseDragged(event, dragX, dragY);
     }
 
     public boolean onMouseScrolled(AbstractContainerScreen<?> screen, double mouseX, double mouseY, double amount) {
-        return isGuildScreen(screen) && panel != null && panelVisible() && panel.mouseScrolled(mouseX, mouseY, amount);
+        return isMemberList(screen) && panel != null && panelVisible() && panel.mouseScrolled(mouseX, mouseY, amount);
     }
 
     /** During a run every key but Esc is swallowed, so a number key can't send a reward by hand. */
     public boolean onKeyPressed(AbstractContainerScreen<?> screen, KeyEvent key) {
-        return run != null && !key.isEscape() && isGuildScreen(screen);
+        return run != null && !key.isEscape() && isMemberList(screen);
     }
 
-    private static boolean isGuildScreen(AbstractContainerScreen<?> screen) {
-        return GuildRewardMenu.screenOf(screen.getTitle().getString()) != null;
+    private static boolean isMemberList(AbstractContainerScreen<?> screen) {
+        return GuildRewardMenu.isMemberList(screen.getTitle().getString());
     }
 
     private boolean panelVisible() {

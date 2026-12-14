@@ -39,9 +39,10 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
- * The pending-rewards panel left of the guild menus: an overlay drawn and driven from AbstractContainerScreenMixin,
- * like a widget the screen doesn't know about. It takes every click inside its bounds, so none reaches the menu as a
- * click outside it. Its state lives in {@link RewardsFeature}; the buttons are rebuilt when that changes.
+ * The pending-rewards panel left of the guild's member list: an overlay drawn and driven from
+ * AbstractContainerScreenMixin, like a widget the screen doesn't know about. It takes every click inside its bounds,
+ * so none reaches the menu as a click outside it. Its state lives in {@link RewardsFeature}; the buttons are rebuilt
+ * when that changes.
  *
  * <p>A table with a row per player and their LE, tomes and aspects in columns, plus indented sub-rows beneath the
  * player for any freeform item rewards. Clicking a number opens a slider under its row to record a hand-out by hand;
