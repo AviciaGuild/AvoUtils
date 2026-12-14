@@ -113,6 +113,15 @@ class AllyRaidsFeatureTest {
     }
 
     @Test
+    void forgetsTheListOnDisconnect() {
+        feature.onAllies(json("{\"allies\": [{\"name\": \"Eden\", \"added_at\": 100}]}"));
+        feature.forgetAllies();
+
+        assertEquals(List.of(), feature.allies());
+        assertEquals(2, feature.version());
+    }
+
+    @Test
     void keepsTheListWhenAMessageHasNone() {
         feature.onAllies(json("{\"allies\": [{\"name\": \"Eden\", \"added_at\": 100}]}"));
         feature.onAllies(json("{}"));

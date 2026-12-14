@@ -11,6 +11,7 @@ import info.avicia.avoutils.core.chat.GuildChat;
 import info.avicia.avoutils.core.chat.RaidDetector;
 import info.avicia.avoutils.core.config.ModConfig;
 import info.avicia.avoutils.core.party.InGamePartyTracker;
+import info.avicia.avoutils.core.util.ClientThread;
 import info.avicia.avoutils.core.util.Deduplicator;
 import info.avicia.avoutils.core.util.PacketTextNormalizer;
 import info.avicia.avoutils.core.util.PlayerUtil;
@@ -53,7 +54,7 @@ public class AllyRaidsFeature implements AvoFeature {
 
     private final AllyRaidReporter reporter;
     private final Deduplicator raidDeduper = new Deduplicator(RAID_DEDUPE_MS);
-    /** Null until the backend sent them. */
+    /** Null until the backend sent them, which it only does to guild management. */
     private List<AlliedGuild> allies;
     private int version;
     private AllyRaidsPanel panel;
@@ -70,7 +71,10 @@ public class AllyRaidsFeature implements AvoFeature {
     public void initialize(ModConfig config) {
         AvoWebSocketManager.getInstance().registerListener(EVT_GUILD_ALLIES, this::onAllies);
         InGamePartyTracker.getInstance().addPartyListAnswerListener(this::onPartyList);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reporter.reset());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            reporter.reset();
+            ClientThread.run(this::forgetAllies);
+        });
     }
 
     @Override
@@ -116,6 +120,12 @@ public class AllyRaidsFeature implements AvoFeature {
             allies = parsed;
             version++;
         }
+    }
+
+    /** The backend sends them again on the next connection, if the player is still guild management. */
+    void forgetAllies() {
+        allies = null;
+        version++;
     }
 
     /** The allied guilds of the backend's {@code guild_allies} message; null if it has none to read. */
@@ -175,7 +185,7 @@ public class AllyRaidsFeature implements AvoFeature {
         return panel != null && showsPanel(screen) && panel.mouseScrolled(mouseX, mouseY, amount);
     }
 
-    /** The panel is for guild members, beside the Diplomacy menu, once the backend sent the allied guilds. */
+    /** The panel is for guild management, beside the Diplomacy menu, once the backend sent the allied guilds. */
     private boolean showsPanel(AbstractContainerScreen<?> screen) {
         return allies != null && DiplomacyMenu.isDiplomacyMenu(screen.getTitle().getString())
                 && AvoAuthService.getInstance().isGuildMember() && WynncraftServerPolicy.isNetworkingAllowed();
