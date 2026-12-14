@@ -8,7 +8,12 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -35,6 +40,11 @@ public class AvoAuthService {
             });
 
     private static final long TOKEN_TTL_MS = 23 * 60 * 60 * 1000L; // 23 hours
+
+    private static final String SERVER_ID_DOMAIN = "avoutils-auth-v1";
+    private static final int SERVER_ID_BYTES = 20;
+    private static final int CLIENT_NONCE_BYTES = 16;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final Object authLock = new Object();
     private volatile String sessionToken = null;
@@ -186,6 +196,7 @@ public class AvoAuthService {
             return CompletableFuture.failedFuture(new IllegalStateException("Not logged into Minecraft."));
         }
         String uuidStr = uuid.toString();
+        String clientNonce = newClientNonce();
 
         // Get challenge
         HttpRequest challengeReq = HttpRequest.newBuilder()
@@ -207,6 +218,7 @@ public class AvoAuthService {
                 })
                 .thenCompose(challenge -> {
                     // Join server via Mojang SessionService
+                    String serverId = deriveServerId(challenge, clientNonce);
                     return CompletableFuture.runAsync(() -> {
                         try {
                             Minecraft client = Minecraft.getInstance();
@@ -216,7 +228,7 @@ public class AvoAuthService {
                             client.services().sessionService().joinServer(
                                     session.getProfileId(),
                                     session.getAccessToken(),
-                                    challenge
+                                    serverId
                             );
                         } catch (Exception e) {
                             throw new RuntimeException("Mojang authentication failed: " + e.getMessage(), e);
@@ -229,6 +241,7 @@ public class AvoAuthService {
                     body.addProperty("uuid", uuidStr);
                     body.addProperty("username", session.getName());
                     body.addProperty("challenge", challenge);
+                    body.addProperty("client_nonce", clientNonce);
 
                     HttpRequest loginReq = HttpRequest.newBuilder()
                             .uri(URI.create(config.getApiBaseUrl() + "/api/auth/login"))
@@ -251,6 +264,28 @@ public class AvoAuthService {
                     pendingGuildMember = apiResp.guildMember;
                     return apiResp.token;
                 });
+    }
+
+    /**
+     * A random value for one login. The backend only learns it with the login request, after the join at Mojang.
+     */
+    static String newClientNonce() {
+        byte[] nonce = new byte[CLIENT_NONCE_BYTES];
+        SECURE_RANDOM.nextBytes(nonce);
+        return HexFormat.of().formatHex(nonce);
+    }
+
+    /**
+     * The server ID to join with at Mojang: a hash of the backend's challenge and our own nonce.
+     */
+    static String deriveServerId(String challenge, String clientNonce) {
+        String material = SERVER_ID_DOMAIN + ":" + challenge + ":" + clientNonce;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(material.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, SERVER_ID_BYTES);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available.", e);
+        }
     }
 
     private static class AuthApiResponse {
