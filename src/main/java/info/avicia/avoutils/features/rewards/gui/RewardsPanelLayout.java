@@ -1,32 +1,25 @@
 package info.avicia.avoutils.features.rewards.gui;
 
+import info.avicia.avoutils.core.gui.SidePanelLayout;
+
 /**
- * Where the rewards panel goes beside a container menu: left of it, up to {@link #MAX_WIDTH} wide, from the menu's
- * top to its bottom, and where the columns of its table go. Plain arithmetic with no Minecraft types, so tests check
- * it without a game.
+ * Where the rewards panel goes beside a container menu ({@link SidePanelLayout}), and where the columns of its table
+ * go. Plain arithmetic with no Minecraft types, so tests check it without a game.
  *
  * @param leftPos     the menu's left edge
  * @param topPos      the menu's top edge
  * @param imageHeight the menu's height
  */
-public record RewardsPanelLayout(int screenWidth, int screenHeight, int leftPos, int topPos, int imageHeight) {
-    static final int MAX_WIDTH = 170;
+public record RewardsPanelLayout(int screenWidth, int screenHeight, int leftPos, int topPos, int imageHeight)
+        implements SidePanelLayout {
     /** Narrower than this, only a hint to lower the GUI scale is shown: the names would have no room. */
     static final int MIN_WIDTH = 140;
-    /** Space to the screen edge and to the menu. */
-    static final int MARGIN = 4;
-    static final int BORDER = 1;
-    /** Symmetric inner horizontal padding between the panel border and its header, table, status, and footer. */
-    static final int PADDING = 5;
-    /** The header, its top border and bottom separator included (1 + 15 + 1). */
-    static final int HEADER_H = 17;
     /** The header's buttons, and the ✓ and ✕ of the slider's line. */
     static final int SMALL_BUTTON = 11;
     /** Square ▶ button size in the tome and aspect columns, and height of count pills. */
     static final int PLAY_SIZE = 9;
     static final int BUTTON_H = 13;
     static final int ROW_GAP = 3;
-    static final int LINE_H = 9;
     static final int MIN_HEIGHT = 120;
     static final int TAB_W = 54;
     /** Symmetric vertical gap around status and footer sections. */
@@ -35,7 +28,6 @@ public record RewardsPanelLayout(int screenWidth, int screenHeight, int leftPos,
     static final int TABLE_TOP_GAP = 2;
     static final int TABLE_HEAD_H = 10;
     static final int TOTALS_H = 10;
-    static final int ROW_H = 13;
     static final int EDITOR_H = 17;
     /** Reward column widths: LE holds just a count; Tome and Asp hold a count plus a square ▶ button. */
     static final int LE_COL_W = 20;
@@ -46,41 +38,14 @@ public record RewardsPanelLayout(int screenWidth, int screenHeight, int leftPos,
     static final int BAR_H = 2;
     static final int BAR_GAP = 2;
 
-    int width() {
-        return Math.min(MAX_WIDTH, leftPos - 2 * MARGIN);
+    @Override
+    public int minWidth() {
+        return MIN_WIDTH;
     }
 
-    boolean showsHint() {
-        return width() < MIN_WIDTH;
-    }
-
-    int x() {
-        return right() - width();
-    }
-
-    int right() {
-        return leftPos - MARGIN;
-    }
-
-    int y() {
-        return Math.max(MARGIN, topPos);
-    }
-
-    int bottom() {
-        return Math.min(screenHeight - MARGIN, Math.max(topPos + imageHeight, y() + MIN_HEIGHT));
-    }
-
-    /** Left edge of what's in the panel. */
-    int contentLeft() {
-        return x() + BORDER + PADDING;
-    }
-
-    int contentWidth() {
-        return tableRight() - tableLeft();
-    }
-
-    boolean contains(double mouseX, double mouseY) {
-        return mouseX >= x() && mouseX < right() && mouseY >= y() && mouseY < bottom();
+    @Override
+    public int minHeight() {
+        return MIN_HEIGHT;
     }
 
     int listTop() {
@@ -110,7 +75,7 @@ public record RewardsPanelLayout(int screenWidth, int screenHeight, int leftPos,
 
     /** The table's right edge; any scrollbar sits in the right padding beyond it. */
     int tableRight() {
-        return right() - BORDER - PADDING;
+        return contentRight();
     }
 
     /** Right edge of reward column {@code column}: 0 for LE, 1 for tomes and 2 for aspects. */

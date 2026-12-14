@@ -7,7 +7,6 @@ import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.BUTTO
 import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.EDITOR_H;
 import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.HEADER_H;
 import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.LINE_H;
-import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.MARGIN;
 import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.PLAY_SIZE;
 import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.ROW_GAP;
 import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.ROW_H;
@@ -16,10 +15,10 @@ import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.TABLE
 import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.TAB_W;
 import static info.avicia.avoutils.features.rewards.gui.RewardsPanelLayout.TOTALS_H;
 
-import info.avicia.avoutils.AvoUtilsMod;
 import info.avicia.avoutils.core.gui.CompatibilityHelper;
 import info.avicia.avoutils.core.gui.FlatSliderWidget;
 import info.avicia.avoutils.core.gui.ScrollViewport;
+import info.avicia.avoutils.core.gui.SidePanel;
 import info.avicia.avoutils.core.gui.UiIcons;
 import info.avicia.avoutils.core.gui.UiStyle;
 import info.avicia.avoutils.features.rewards.RewardKind;
@@ -30,18 +29,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.FormattedText;
-import net.minecraft.network.chat.Style;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
@@ -55,21 +49,11 @@ import net.minecraft.util.FormattedCharSequence;
  * so server resource packs cannot override it, and its icons are drawn via {@link UiIcons} at half-GUI-pixel
  * resolution.
  */
-public final class RewardsPanel {
+public final class RewardsPanel extends SidePanel {
     /** Longer status text is cut, and shown whole when hovered. */
     private static final int MAX_STATUS_LINES = 3;
-    private static final int TOOLTIP_WIDTH = 220;
-    private static final Style UI = Style.EMPTY.withFont(
-            new FontDescription.Resource(Identifier.fromNamespaceAndPath(AvoUtilsMod.MOD_ID, "compact")));
-    /** Unifont's capitals are this tall and this far below the top of a line, which is what's centred in a box. */
-    private static final int CAP_H = 5;
-    private static final int CAP_TOP = 2;
-    private static final int TEXT_GRAY = 0xFFA0A5B5;
-    private static final int TEXT_DIM = 0xFF6A6F80;
     private static final int TEXT_EMPTY = 0xFF3A3D50;
     private static final int TEXT_OFF = 0xFF55586A;
-    private static final int ROW_ODD = 0xFF121219;
-    private static final int ROW_HOVER = 0xFF1A1A26;
     private static final int ROW_ACTIVE = 0xFF1C2033;
     private static final int CELL_HOVER = 0xFF25253A;
     private static final int CELL_OUTLINE = 0x598A9CFE;
@@ -112,7 +96,6 @@ public final class RewardsPanel {
     private record Status(List<Line> lines, List<FormattedCharSequence> whole) {}
 
     private final RewardsFeature feature;
-    private final Font font = Minecraft.getInstance().font;
     private final ScrollViewport viewport = new ScrollViewport();
     private final List<AbstractWidget> headerButtons = new ArrayList<>();
     private final List<AbstractWidget> footerButtons = new ArrayList<>();
@@ -142,7 +125,7 @@ public final class RewardsPanel {
             rebuild(newLayout);
         }
         if (layout.showsHint()) {
-            drawHint(graphics);
+            drawHint(graphics, layout, HINT);
             return;
         }
         if (expandButton != null) {
@@ -159,14 +142,8 @@ public final class RewardsPanel {
         viewport.update(table ? layout.rowsTop() : layout.listTop(), listBottom, contentHeight);
 
         int x = layout.x();
-        int y = layout.y();
         int right = layout.right();
-        int bottom = layout.bottom();
-        graphics.fill(x, y, right, bottom, UiStyle.MODAL_BACKGROUND);
-        graphics.fill(x + BORDER, y + BORDER, right - BORDER, y + HEADER_H - 1, UiStyle.MODAL_HEADER);
-        graphics.fill(x + BORDER, y + HEADER_H - 1, right - BORDER, y + HEADER_H, UiStyle.MODAL_SEPARATOR);
-        CompatibilityHelper.drawBorder(graphics, x, y, right - x, bottom - y, UiStyle.MODAL_OUTLINE);
-        text(graphics, title, layout.contentLeft(), centeredY(y + BORDER, HEADER_H - 2), UiStyle.TEXT_WHITE);
+        drawFrame(graphics, layout, title);
         for (AbstractWidget button : headerButtons) {
             button.render(graphics, mouseX, mouseY, delta);
         }
@@ -630,29 +607,6 @@ public final class RewardsPanel {
         }
     }
 
-    private void text(GuiGraphics graphics, String text, int x, int y, int color) {
-        graphics.drawString(font, ui(text), x, y, color, false);
-    }
-
-    private static Component ui(String text) {
-        return Component.literal(text).withStyle(UI);
-    }
-
-    /** Text's visible width: the font's width counts a pixel of space after the last character. */
-    private int textWidth(String text) {
-        return Math.max(0, font.width(ui(text)) - 1);
-    }
-
-    /** Where a line of text goes for its capitals to sit in the middle of a box {@code height} high at {@code top}. */
-    private int centeredY(int top, int height) {
-        return font.width(ui("M")) <= 4 ? top + (height - CAP_H) / 2 - CAP_TOP : top + (height - 7) / 2;
-    }
-
-    private String fit(String text, int width) {
-        if (textWidth(text) <= width) return text;
-        return font.getSplitter().plainHeadByWidth(text, width - font.width(ui("…")), UI).stripTrailing() + "…";
-    }
-
     private static String label(RewardKind kind) {
         if (kind.equals(RewardKind.TOME)) return "Tome";
         if (kind.equals(RewardKind.ASPECT)) return "Asp";
@@ -691,16 +645,6 @@ public final class RewardsPanel {
                 .stripTrailing() + "…";
         lines.set(lines.size() - 1, new Line(shortened, last.color()));
         return new Status(lines, whole);
-    }
-
-    private void drawHint(GuiGraphics graphics) {
-        int width = layout.leftPos() - 2 * MARGIN;
-        if (width < 30) return;
-        int y = layout.y();
-        for (FormattedCharSequence line : font.split(ui(HINT), width)) {
-            graphics.drawString(font, line, MARGIN, y, TEXT_GRAY, false);
-            y += LINE_H;
-        }
     }
 
     /** A button in the panel's style: a flat box that lightens on hover, and dims when it can't be used. */
