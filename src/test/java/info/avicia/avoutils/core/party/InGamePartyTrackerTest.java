@@ -168,6 +168,25 @@ class InGamePartyTrackerTest {
     }
 
     @Test
+    void partyListAnswerListenersOnlyHearTheAnswerToPartyList() {
+        java.util.List<java.util.List<String>> answers = new java.util.ArrayList<>();
+        java.util.function.Consumer<java.util.List<String>> listener = answers::add;
+        tracker.addPartyListAnswerListener(listener);
+        try (MockedStatic<Minecraft> mc = mockStatic(Minecraft.class)) {
+            Minecraft client = mock(Minecraft.class);
+            mc.when(Minecraft::getInstance).thenReturn(client);
+
+            tracker.onChatMessage("Steve has joined your party, say hello!");
+            tracker.onChatMessage("Party members: Steve, Alex, and Bob");
+            tracker.onChatMessage("Bob has left the party!");
+
+            assertEquals(java.util.List.of(java.util.List.of("Steve", "Alex", "Bob")), answers);
+        } finally {
+            tracker.removePartyListAnswerListener(listener);
+        }
+    }
+
+    @Test
     void joinWithUnresolvedNicknameDoesNotPolluteMembers() {
         try (MockedStatic<Minecraft> mc = mockStatic(Minecraft.class)) {
             Minecraft client = mock(Minecraft.class);

@@ -25,6 +25,7 @@ public class InGamePartyTracker {
 
     private final Set<String> lastPartyListMembers = new LinkedHashSet<>();
     private final List<Consumer<List<String>>> partyListListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<List<String>>> partyListAnswerListeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<String>> memberRemovedListeners = new CopyOnWriteArrayList<>();
 
     private volatile long hiddenPartyListExpireTime = 0;
@@ -95,6 +96,7 @@ public class InGamePartyTracker {
                     lastPartyListMembers.addAll(result.partyListMembers());
                 }
                 notifyPartyListListeners();
+                notifyPartyListAnswerListeners(List.copyOf(result.partyListMembers()));
                 return shouldHide;
             }
             case KICK, LEAVE -> {
@@ -173,6 +175,18 @@ public class InGamePartyTracker {
         partyListListeners.remove(listener);
     }
 
+    /**
+     * Listeners for the game's answer to {@code /party list} alone, with the members it names. The party-list
+     * listeners are also called when a member joins or leaves.
+     */
+    public void addPartyListAnswerListener(Consumer<List<String>> listener) {
+        partyListAnswerListeners.add(listener);
+    }
+
+    public void removePartyListAnswerListener(Consumer<List<String>> listener) {
+        partyListAnswerListeners.remove(listener);
+    }
+
     public void addMemberRemovedListener(Consumer<String> listener) {
         memberRemovedListeners.add(listener);
     }
@@ -217,6 +231,16 @@ public class InGamePartyTracker {
                 listener.accept(snapshot);
             } catch (Exception e) {
                 AvoUtilsMod.LOGGER.error("[AvoUtils] Error in party-list listener", e);
+            }
+        }
+    }
+
+    private void notifyPartyListAnswerListeners(List<String> members) {
+        for (Consumer<List<String>> listener : partyListAnswerListeners) {
+            try {
+                listener.accept(members);
+            } catch (Exception e) {
+                AvoUtilsMod.LOGGER.error("[AvoUtils] Error in party-list answer listener", e);
             }
         }
     }

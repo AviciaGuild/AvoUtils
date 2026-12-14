@@ -2,6 +2,7 @@ package info.avicia.avoutils.mixin;
 
 import info.avicia.avoutils.AvoUtilsMod;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy;
+import info.avicia.avoutils.features.allies.AllyRaidsFeature;
 import info.avicia.avoutils.features.guildstorage.GuildStorageFeature;
 import info.avicia.avoutils.features.rewards.RewardsFeature;
 import net.minecraft.client.gui.GuiGraphics;
@@ -20,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Hooks into {@link AbstractContainerScreen}: {@code render} feeds the current container's slots to
  * {@link GuildStorageFeature} so it can scan for guild storage lore, and draws {@link RewardsFeature}'s panel, which
  * also gets the clicks, the scroll wheel and its slider's drags, and during a hand-out the releases and the keys.
+ * {@link AllyRaidsFeature}'s panel is drawn here too, and gets the clicks and the scroll wheel.
  */
 @Mixin(AbstractContainerScreen.class)
 public abstract class AbstractContainerScreenMixin {
@@ -60,6 +62,14 @@ public abstract class AbstractContainerScreenMixin {
         } catch (Exception e) {
             AvoUtilsMod.LOGGER.error("[AvoUtils] [Rewards] Error in render hook", e);
         }
+        try {
+            AllyRaidsFeature allyRaids = avoutils$allyRaids();
+            if (allyRaids != null) {
+                allyRaids.renderPanel(avoutils$self(), context, mouseX, mouseY, leftPos, topPos, imageHeight);
+            }
+        } catch (Exception e) {
+            AvoUtilsMod.LOGGER.error("[AvoUtils] [Allies] Error in render hook", e);
+        }
     }
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
@@ -69,9 +79,18 @@ public abstract class AbstractContainerScreenMixin {
             RewardsFeature rewards = avoutils$rewards();
             if (rewards != null && rewards.onMouseClicked(avoutils$self(), click, doubleClick)) {
                 cir.setReturnValue(true);
+                return;
             }
         } catch (Exception e) {
             AvoUtilsMod.LOGGER.error("[AvoUtils] [Rewards] Error in click hook", e);
+        }
+        try {
+            AllyRaidsFeature allyRaids = avoutils$allyRaids();
+            if (allyRaids != null && allyRaids.onMouseClicked(avoutils$self(), click)) {
+                cir.setReturnValue(true);
+            }
+        } catch (Exception e) {
+            AvoUtilsMod.LOGGER.error("[AvoUtils] [Allies] Error in click hook", e);
         }
     }
 
@@ -107,9 +126,18 @@ public abstract class AbstractContainerScreenMixin {
             RewardsFeature rewards = avoutils$rewards();
             if (rewards != null && rewards.onMouseScrolled(avoutils$self(), mouseX, mouseY, verticalAmount)) {
                 cir.setReturnValue(true);
+                return;
             }
         } catch (Exception e) {
             AvoUtilsMod.LOGGER.error("[AvoUtils] [Rewards] Error in scroll hook", e);
+        }
+        try {
+            AllyRaidsFeature allyRaids = avoutils$allyRaids();
+            if (allyRaids != null && allyRaids.onMouseScrolled(avoutils$self(), mouseX, mouseY, verticalAmount)) {
+                cir.setReturnValue(true);
+            }
+        } catch (Exception e) {
+            AvoUtilsMod.LOGGER.error("[AvoUtils] [Allies] Error in scroll hook", e);
         }
     }
 
@@ -132,5 +160,10 @@ public abstract class AbstractContainerScreenMixin {
     private static RewardsFeature avoutils$rewards() {
         AvoUtilsMod mod = AvoUtilsMod.getInstance();
         return mod != null && WynncraftServerPolicy.isOnWynncraft() ? mod.getFeature(RewardsFeature.class) : null;
+    }
+
+    private static AllyRaidsFeature avoutils$allyRaids() {
+        AvoUtilsMod mod = AvoUtilsMod.getInstance();
+        return mod != null && WynncraftServerPolicy.isOnWynncraft() ? mod.getFeature(AllyRaidsFeature.class) : null;
     }
 }

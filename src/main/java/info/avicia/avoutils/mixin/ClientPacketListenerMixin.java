@@ -3,6 +3,7 @@ package info.avicia.avoutils.mixin;
 import info.avicia.avoutils.AvoUtilsMod;
 import info.avicia.avoutils.core.party.InGamePartyTracker;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy;
+import info.avicia.avoutils.features.allies.AllyRaidsFeature;
 import info.avicia.avoutils.features.chatbridge.ChatBridgeFeature;
 import info.avicia.avoutils.features.guildstorage.GuildStorageFeature;
 import info.avicia.avoutils.features.rewards.RewardsFeature;
@@ -47,6 +48,10 @@ public class ClientPacketListenerMixin {
                 WarDetectorFeature war = AvoUtilsMod.getInstance().getFeature(WarDetectorFeature.class);
                 if (war != null) {
                     war.onSystemChat(packet.content());
+                }
+                AllyRaidsFeature allyRaids = AvoUtilsMod.getInstance().getFeature(AllyRaidsFeature.class);
+                if (allyRaids != null) {
+                    allyRaids.onSystemChat(packet.content());
                 }
             }
         } catch (Exception e) {
