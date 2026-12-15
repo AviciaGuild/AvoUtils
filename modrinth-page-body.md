@@ -22,17 +22,17 @@ Before most of the mod's features will work, you need to link your Minecraft acc
 
 ### Installation
 
-1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 1.21.11
+1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.4
 2. Install [Fabric API](https://modrinth.com/mod/fabric-api)
 3. Download the latest version from this page
 4. Place the jar in your `mods` folder
 
 ### Requirements
-- Minecraft `1.21.11`
-- Fabric Loader `>=0.17.3`
-- Fabric API `>=0.141.4`
-- Java `>=21`
-- Wynntils (optional) `>=4.2.17`
+- Minecraft `26.4`
+- Fabric Loader `>=0.20.1`
+- Fabric API `>=0.169.4`
+- Java `>=25`
+- Wynntils (optional) `>=5.0.0-beta.1`
 
 ### Commands
 
