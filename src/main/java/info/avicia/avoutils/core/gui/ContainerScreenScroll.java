@@ -11,7 +11,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 /**
  * Brings the scroll wheel over a container screen to the side panels drawn by AbstractContainerScreenMixin.
  *
- * <p>The container screen no longer declares {@code mouseScrolled} for a mixin to inject into, so the wheel is
+ * The container screen no longer declares {@code mouseScrolled} for a mixin to inject into, so the wheel is
  * taken from Fabric's screen events instead. Those are per screen and reset whenever the screen is initialised or
  * resized, which is why the listener is added in {@code AFTER_INIT}.
  */

@@ -30,8 +30,6 @@ public class AvoWebSocketClient extends WebSocketClient {
                               BiConsumer<String, JsonObject> eventHandler,
                               Runnable onOpenCallback, IntConsumer onCloseCallback) {
         super(serverUri, httpHeaders);
-        // Daemon threads: since 26.x the game waits for other threads when quitting, and must not wait for a socket
-        // that is slow to connect or close
         setDaemon(true);
         setConnectionLostTimeout(30);
         this.eventHandler = eventHandler;
