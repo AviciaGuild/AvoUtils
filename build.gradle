@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.15.5'
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
     id 'maven-publish'
     id 'java'
     id 'jacoco'
@@ -44,15 +44,14 @@ loom {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-    modCompileOnly "maven.modrinth:wynntils:v4.2.19-fabric"
-    modCompileOnly "maven.modrinth:modmenu:17.0.1"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    compileOnly "maven.modrinth:wynntils:v5.0.0-beta.3-fabric"
+    compileOnly "maven.modrinth:modmenu:22.0.0-rc.1"
     implementation "org.java-websocket:Java-WebSocket:1.6.0"
     include "org.java-websocket:Java-WebSocket:1.6.0"
     if (devAuthEnabled) {
-        modRuntimeOnly "me.djtheredstoner:DevAuth-fabric:1.2.2"
+        runtimeOnly "me.djtheredstoner:DevAuth-fabric:1.2.2"
     }
 
     testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
@@ -136,12 +135,12 @@ public final class BuildConfig {
 sourceSets.main.java.srcDir(generateBuildConfig)
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 21
+    it.options.release = 25
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 
     withSourcesJar()
 }
