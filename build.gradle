@@ -46,7 +46,7 @@ dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-    compileOnly "maven.modrinth:wynntils:v5.0.0-beta.1-fabric"
+    compileOnly "maven.modrinth:wynntils:v5.0.0-beta.3-fabric"
     compileOnly "maven.modrinth:modmenu:22.0.0-rc.1"
     implementation "org.java-websocket:Java-WebSocket:1.6.0"
     include "org.java-websocket:Java-WebSocket:1.6.0"

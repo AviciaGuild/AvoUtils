@@ -34,7 +34,7 @@ A Minecraft Fabric client mod providing various helper utilities for Avicia guil
 | Fabric Loader | `>=0.20.1` |
 | Fabric API | `>=0.169.4` |
 | Java | `>=25` |
-| Wynntils  (optional) | `>=5.0.0-beta.1` |
+| Wynntils  (optional) | `>=5.0.0-beta.3` |
 
 ---
 

@@ -56,7 +56,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.TextColor;
 
 /**
- * Optional integration with Wynntils (&gt;= 5.0.0-beta.1) for decoding encoded chat items and checking
+ * Optional integration with Wynntils (&gt;= 5.0.0-beta.3) for decoding encoded chat items and checking
  * world state.
  *
  * All Wynntils class references are confined to {@link Impl} so {@link ChatBridgeFeature}
