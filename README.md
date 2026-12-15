@@ -64,7 +64,7 @@ Publishing is manually triggered via GitHub Actions:
 
 | Release Type | Options / Behavior | Version Format |
 |---|---|---|
-| **Beta Release** | Monotonically increments build number; resets to `1` when the base version changes | `<base>-beta.N`<br>*(e.g. `1.0.0-beta.1`)* |
+| **Beta Release** | Pre-release of the next version: select bump type `patch`, `minor`, or `major`. `N` counts up with each beta and restarts at `1` for a new version | `<next>-beta.N`<br>*(e.g. `1.2.2-beta.1` after `1.2.1`)* |
 | **Main Release** | Select bump type: `patch`, `minor`, or `major` | `<major>.<minor>.<patch>`<br> |
 | **Tag Push** | Push tag `v<version>` directly | `<version>` |
 
