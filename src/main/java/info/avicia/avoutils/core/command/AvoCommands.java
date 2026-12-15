@@ -14,7 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import java.util.List;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /**
  * Registration for the /avo and /avoutils roots. Features add their own subcommands through
@@ -32,7 +32,7 @@ public class AvoCommands {
         // /avo and /avo config → opens config screen
         Command<FabricClientCommandSource> openConfigCommand = context -> {
             Minecraft client = Minecraft.getInstance();
-            client.execute(() -> client.setScreen(new ConfigScreen()));
+            client.execute(() -> client.gui.setScreen(new ConfigScreen()));
             return 1;
         };
 

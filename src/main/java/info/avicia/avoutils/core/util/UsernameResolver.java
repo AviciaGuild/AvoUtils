@@ -60,7 +60,7 @@ public final class UsernameResolver {
 
         AtomicReference<String> matchedHover = new AtomicReference<>(null);
 
-        message.visit((style, spanText) -> {
+        message.visitUnbounded((style, spanText) -> {
             String hoverName = extractHoverRealName(style);
             if (hoverName != null) {
                 if (!targetName.isEmpty()) {

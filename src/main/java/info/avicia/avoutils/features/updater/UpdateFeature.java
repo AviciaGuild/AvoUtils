@@ -20,7 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /**
  * Coordinates the update lifecycle: check → notify → download → stage.
@@ -302,7 +302,8 @@ public class UpdateFeature implements AvoFeature {
     void stopClient() {
         Minecraft client = Minecraft.getInstance();
         if (client != null) {
-            client.execute(client::destroy);
+            // Ends the game loop; the game then closes itself on the way out, as it does for the Quit button
+            client.stop();
         }
     }
 
@@ -373,7 +374,7 @@ public class UpdateFeature implements AvoFeature {
         if (client == null || client.player == null) return;
         client.execute(() -> {
             if (client.player != null) {
-                client.player.displayClientMessage(message, false);
+                client.player.sendSystemMessage(message);
             }
         });
     }

@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -278,11 +278,13 @@ public class PartyDetailModal extends Screen implements ModalOverlay {
     // ── Rendering ────────────────────────────────────────────────────────
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
         CompatibilityHelper.drawModalFrame(context, modalX, modalY, modalW, modalH);
 
         // Title
-        context.drawCenteredString(font, Component.literal("§b§l" + party.activitiesLabel()), width / 2, modalY + 8, 0xFFFFFFFF);
+        context.centeredText(font, Component.literal("§b§l" + party.activitiesLabel()), width / 2, modalY + 8, 0xFFFFFFFF);
 
         // Metadata panel card (leader, region, note)
         int topPadding = 8;
@@ -329,7 +331,7 @@ public class PartyDetailModal extends Screen implements ModalOverlay {
         if (wrappedNote != null) {
             int noteY = metaY + topPadding + lineH + noteGap;
             for (FormattedCharSequence line : wrappedNote) {
-                context.drawString(font, line, modalX + 16, noteY, 0xFFFFFFFF, true);
+                context.text(font, line, modalX + 16, noteY, 0xFFFFFFFF, true);
                 noteY += 12;
             }
         }
@@ -397,13 +399,13 @@ public class PartyDetailModal extends Screen implements ModalOverlay {
         if (hasWrappedStatus()) {
             int currentY = statusTopY();
             for (FormattedCharSequence line : wrappedStatus) {
-                context.drawString(font, line, modalX + (modalW - font.width(line)) / 2, currentY, statusColor, true);
+                context.text(font, line, modalX + (modalW - font.width(line)) / 2, currentY, statusColor, true);
                 currentY += 10;
             }
         }
 
         // Render buttons
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
     private boolean hasWrappedStatus() {

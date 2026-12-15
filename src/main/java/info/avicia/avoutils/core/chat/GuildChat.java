@@ -27,7 +27,7 @@ public final class GuildChat {
         if (message == null) return false;
         TextColor rootColor = message.getStyle().getColor();
         if (rootColor != null) return rootColor.getValue() == expectedRgb;
-        Optional<Boolean> matches = message.visit((style, text) -> {
+        Optional<Boolean> matches = message.visitUnbounded((style, text) -> {
             if (text == null || text.isBlank()) return Optional.empty();
             TextColor color = style.getColor();
             return Optional.of(color != null && color.getValue() == expectedRgb);

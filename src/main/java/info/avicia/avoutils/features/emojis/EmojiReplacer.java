@@ -48,7 +48,7 @@ public class EmojiReplacer {
         MutableComponent result = Component.empty();
         boolean[] modified = { false };
 
-        text.visit((style, str) -> {
+        text.visitUnbounded((style, str) -> {
             if (str.isEmpty())
                 return Optional.empty();
 

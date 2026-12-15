@@ -15,7 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
@@ -186,7 +186,7 @@ public class AnniPartyScreen extends ScrollableListScreen {
     // ── Rendering ────────────────────────────────────────────────────────
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         context.fill(0, 0, width, height, UiStyle.SCREEN_BACKGROUND);
         CompatibilityHelper.drawScreenTitle(context, font, width, "§b§lAVICIA §f§lANNI PARTIES");
 
@@ -197,7 +197,7 @@ public class AnniPartyScreen extends ScrollableListScreen {
         if (parties.isEmpty()) {
             String msg = active ? "§7No parties assigned yet..." : "§7No active parties. They will appear once generated.";
             CompatibilityHelper.drawCenteredMessage(context, font, width, height, msg);
-            super.render(context, mouseX, mouseY, delta);
+            super.extractRenderState(context);
             return;
         }
 
@@ -268,7 +268,7 @@ public class AnniPartyScreen extends ScrollableListScreen {
         }
 
         context.disableScissor();
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
     // ── Input handling ───────────────────────────────────────────────────

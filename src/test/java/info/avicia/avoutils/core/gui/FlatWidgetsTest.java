@@ -3,13 +3,18 @@ package info.avicia.avoutils.core.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lwjgl.sdl.SDLKeycode;
+import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
@@ -25,6 +31,22 @@ import static org.mockito.Mockito.when;
  * sound, which needs a running game, so these tests call onClick directly for accepted clicks.
  */
 class FlatWidgetsTest {
+
+    private MockedStatic<Minecraft> minecraft;
+    private Minecraft client;
+
+    /** A text field tells the game when to start and stop accepting typed text, so it needs a game to tell. */
+    @BeforeEach
+    void startClient() {
+        client = mock(Minecraft.class);
+        minecraft = mockStatic(Minecraft.class);
+        minecraft.when(Minecraft::getInstance).thenReturn(client);
+    }
+
+    @AfterEach
+    void stopClient() {
+        minecraft.close();
+    }
 
     @Test
     void buttonRunsItsActionOnClick() {
@@ -125,14 +147,14 @@ class FlatWidgetsTest {
         assertTrue(field.isFocused());
 
         for (char c : "ab".toCharArray()) {
-            assertTrue(field.charTyped(new CharacterEvent(c, 0)));
+            assertTrue(field.charTyped(new CharacterEvent(c)));
         }
         assertEquals("ab", field.getValue());
         assertFalse(field.isValid());
 
         // Move cursor left and insert in the middle
         assertTrue(field.keyPressed(key(InputConstants.KEY_LEFT)));
-        assertTrue(field.charTyped(new CharacterEvent('X', 0)));
+        assertTrue(field.charTyped(new CharacterEvent('X')));
         assertEquals("aXb", field.getValue());
         assertTrue(field.isValid());
 
@@ -154,7 +176,7 @@ class FlatWidgetsTest {
 
         // Disabled field rejects input
         field.active = false;
-        assertFalse(field.charTyped(new CharacterEvent('z', 0)));
+        assertFalse(field.charTyped(new CharacterEvent('z')));
         assertEquals("quiet", field.getValue());
     }
 
@@ -174,7 +196,7 @@ class FlatWidgetsTest {
         color.onClick(leftClick(105, 15), false);
         assertTrue(color.isEditing());
         for (char c : "55ff55".toCharArray()) {
-            assertTrue(color.charTyped(new CharacterEvent(c, 0)));
+            assertTrue(color.charTyped(new CharacterEvent(c)));
         }
         assertEquals(0x55FF55, color.getRgb());
         assertEquals(List.of(0x55FF55), changes);
@@ -230,8 +252,20 @@ class FlatWidgetsTest {
         return new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0));
     }
 
+    /** A key press as the game reports it: the physical key, and the key code of what that key types or does. */
     private static KeyEvent key(int key) {
-        return new KeyEvent(key, 0, 0);
+        return new KeyEvent(key, keycode(key), 0, false);
+    }
+
+    private static int keycode(int key) {
+        return switch (key) {
+            case InputConstants.KEY_BACKSPACE -> SDLKeycode.SDLK_BACKSPACE;
+            case InputConstants.KEY_DELETE -> SDLKeycode.SDLK_DELETE;
+            case InputConstants.KEY_RETURN -> SDLKeycode.SDLK_RETURN;
+            case InputConstants.KEY_ESCAPE -> SDLKeycode.SDLK_ESCAPE;
+            // A key that types nothing, like an arrow: its key code is the physical key with this bit set
+            default -> key | SDLKeycode.SDLK_SCANCODE_MASK;
+        };
     }
 }
 

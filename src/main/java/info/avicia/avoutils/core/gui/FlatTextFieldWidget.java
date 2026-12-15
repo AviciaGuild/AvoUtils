@@ -4,7 +4,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -70,11 +70,6 @@ public class FlatTextFieldWidget extends AbstractWidget {
 
     public FlatTextFieldWidget withMaxLength(int maxLength) {
         this.inner.setMaxLength(maxLength);
-        return this;
-    }
-
-    public FlatTextFieldWidget withFilter(Predicate<String> filter) {
-        this.inner.setFilter(filter);
         return this;
     }
 
@@ -228,7 +223,7 @@ public class FlatTextFieldWidget extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor context) {
         syncInnerBounds();
         syncActiveState();
 
@@ -263,7 +258,7 @@ public class FlatTextFieldWidget extends AbstractWidget {
                     x + PAD_LEFT, inner.getY(), prefixColor);
         }
 
-        inner.render(context, mouseX, mouseY, delta);
+        inner.extractRenderState(context);
     }
 
     @Override

@@ -8,6 +8,7 @@ import info.avicia.avoutils.features.anniparty.AnniPartyFeature;
 import info.avicia.avoutils.features.emojis.EmojiFeature;
 import info.avicia.avoutils.features.partyfinder.PartyFinderFeature;
 import info.avicia.avoutils.core.command.AvoCommands;
+import info.avicia.avoutils.core.gui.ContainerScreenScroll;
 import info.avicia.avoutils.features.chatbridge.ChatBridgeFeature;
 import info.avicia.avoutils.features.guildstorage.GuildStorageFeature;
 import info.avicia.avoutils.features.rewards.RewardsFeature;
@@ -67,6 +68,7 @@ public class AvoUtilsMod implements ClientModInitializer {
         WynncraftServerPolicy.initialize();
         WynncraftServerPolicy.addScopeChangeListener(this::onServerScopeChanged);
         ClientTickEvents.END_CLIENT_TICK.register(InGamePartyTracker.getInstance()::tick);
+        ContainerScreenScroll.register();
 
         // Register commands
         AvoCommands.register(features);

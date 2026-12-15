@@ -1,7 +1,7 @@
 package info.avicia.avoutils.core.gui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -44,10 +44,10 @@ public final class ModalHost {
         }
     }
 
-    public void render(GuiGraphics context, int width, int height, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphicsExtractor context, int width, int height) {
         if (activeModal != null) {
             context.fill(0, 0, width, height, UiStyle.MODAL_OVERLAY);
-            activeModal.render(context, mouseX, mouseY, delta);
+            activeModal.extractRenderState(context);
         }
     }
 

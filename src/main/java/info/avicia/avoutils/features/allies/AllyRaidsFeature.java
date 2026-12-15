@@ -24,7 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -164,16 +164,15 @@ public class AllyRaidsFeature implements AvoFeature {
 
     // ── Container screen hooks (AbstractContainerScreenMixin) ───────────
 
-    public void renderPanel(AbstractContainerScreen<?> screen, GuiGraphics graphics, int mouseX, int mouseY,
-                            int leftPos, int topPos, int imageHeight) {
+    public void renderPanel(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int leftPos, int topPos,
+                            int imageHeight) {
         if (!showsPanel(screen)) {
             return;
         }
         if (panel == null) {
             panel = new AllyRaidsPanel(this);
         }
-        panel.render(graphics, mouseX, mouseY,
-                new AllyRaidsPanelLayout(screen.width, screen.height, leftPos, topPos, imageHeight));
+        panel.render(graphics, new AllyRaidsPanelLayout(screen.width, screen.height, leftPos, topPos, imageHeight));
     }
 
     /** True if the click was on the panel, so it doesn't reach the menu as a click outside it. */

@@ -53,10 +53,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.TextColor;
 
 /**
- * Optional integration with Wynntils (&gt;= 4.2.17) for decoding encoded chat items and checking
+ * Optional integration with Wynntils (&gt;= 5.0.0-beta.1) for decoding encoded chat items and checking
  * world state.
  *
  * All Wynntils class references are confined to {@link Impl} so {@link ChatBridgeFeature}
@@ -149,9 +149,9 @@ final class WynntilsItemBridge {
             if (item instanceof GearTierItemProperty tierProp && tierProp.getGearTier() != null) {
                 GearTier gt = tierProp.getGearTier();
                 tier = prettyEnum(gt.getName());
-                ChatFormatting fmt = gt.getChatFormatting();
-                if (fmt != null) {
-                    tierColor = fmt.getColor();
+                TextColor color = gt.getTextColor();
+                if (color != null) {
+                    tierColor = color.getValue();
                 }
             }
 

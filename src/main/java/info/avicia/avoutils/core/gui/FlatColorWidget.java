@@ -4,7 +4,7 @@ import info.avicia.avoutils.core.config.ColorSetting;
 import java.util.Locale;
 import java.util.function.IntConsumer;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.CharacterEvent;
@@ -72,7 +72,6 @@ public class FlatColorWidget extends AbstractWidget {
                 .withPrefix("#")
                 .withMaxLength(6)
                 .withInputTransform(FlatColorWidget::sanitizeHexInput)
-                .withFilter(FlatColorWidget::isHexDigits)
                 .withValidator(ColorSetting::isValidHex)
                 .withSelectAllOnFocus(true)
                 .withOnConfirm(onConfirm)
@@ -195,7 +194,7 @@ public class FlatColorWidget extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor context) {
         int y = getY();
         int h = getHeight();
         boolean dimmed = !this.active;
@@ -203,11 +202,11 @@ public class FlatColorWidget extends AbstractWidget {
         hexField.active = this.active;
         hexField.setX(getX());
         hexField.setY(y);
-        hexField.render(context, mouseX, mouseY, delta);
+        hexField.extractRenderState(context);
 
-        boolean hoveredAny = !dimmed && mouseY >= y && mouseY < y + h;
-        boolean swatchHovered = hoveredAny && isInSwatch(mouseX);
-        boolean resetHovered = hoveredAny && isInReset(mouseX);
+        boolean hoveredAny = !dimmed && isHovered();
+        boolean swatchHovered = hoveredAny && isInSwatch(context.mouseX());
+        boolean resetHovered = hoveredAny && isInReset(context.mouseX());
 
         // ── Colour swatch ────────────────────────────────────────────────
         int sx = swatchX();
@@ -292,18 +291,6 @@ public class FlatColorWidget extends AbstractWidget {
             }
         }
         return out.toString();
-    }
-
-    private static boolean isHexDigits(String text) {
-        if (text == null || text.length() > 6) {
-            return false;
-        }
-        for (int i = 0; i < text.length(); i++) {
-            if (Character.digit(text.charAt(i), 16) < 0) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static int dimRgb(int rgb) {

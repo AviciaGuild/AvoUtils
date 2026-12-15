@@ -60,7 +60,7 @@ class EmojiReplacerTest {
 
         record StyledSpan(String text, FontDescription font) {}
         List<StyledSpan> spans = new ArrayList<>();
-        replaced.visit((style, str) -> {
+        replaced.visitUnbounded((style, str) -> {
             spans.add(new StyledSpan(str, style.getFont()));
             return Optional.empty();
         }, Style.EMPTY);

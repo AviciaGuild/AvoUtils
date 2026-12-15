@@ -21,7 +21,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -397,11 +397,11 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         CompatibilityHelper.drawModalFrame(context, modalX, modalY, modalW, modalH);
 
         // Title
-        context.drawCenteredString(font, Component.literal(partyToEdit != null ? "§b§lEdit Party" : "§b§lCreate Party"), width / 2, layout.titleY(), 0xFFFFFFFF);
+        context.centeredText(font, Component.literal(partyToEdit != null ? "§b§lEdit Party" : "§b§lCreate Party"), width / 2, layout.titleY(), 0xFFFFFFFF);
 
         // The status height decides where the body ends, so wrap it before laying out the body
         if (statusMessage != null && wrappedStatus == null && font != null) {
@@ -439,7 +439,7 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
             roleButtons.get(i).setSelected(RoleIconUtil.ROLE_VALUES[i].equals(selectedRole));
         }
 
-        bodyViewport.renderTracked(context, mouseX, mouseY, delta);
+        bodyViewport.renderTracked(context);
         context.disableScissor();
         bodyViewport.drawScrollbar(context, modalX + modalW - 6);
 
@@ -447,13 +447,13 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
         if (hasWrappedStatus()) {
             int currentY = layout.statusTop(wrappedStatus.size());
             for (FormattedCharSequence line : wrappedStatus) {
-                context.drawString(font, line, modalX + (modalW - font.width(line)) / 2, currentY, statusColor, true);
+                context.text(font, line, modalX + (modalW - font.width(line)) / 2, currentY, statusColor, true);
                 currentY += 10;
             }
         }
 
         // Fixed widgets (close, Save)
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
     @Override
@@ -501,7 +501,7 @@ public class CreatePartyModal extends Screen implements ModalOverlay {
     /**
      * Draws a form card at its scrolled position and returns that Y, which the card's contents are placed from.
      */
-    private int drawSectionCard(GuiGraphics context, String label, Row row) {
+    private int drawSectionCard(GuiGraphicsExtractor context, String label, Row row) {
         int y = layout.rowTop(row) - bodyViewport.getOffset();
         int cardH = row.height();
         int cardY = y + 2;

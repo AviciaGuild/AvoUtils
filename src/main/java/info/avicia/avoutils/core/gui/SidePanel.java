@@ -8,7 +8,7 @@ import static info.avicia.avoutils.core.gui.SidePanelLayout.MARGIN;
 import info.avicia.avoutils.AvoUtilsMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -35,7 +35,7 @@ public abstract class SidePanel {
     protected final Font font = Minecraft.getInstance().font;
 
     /** The panel's background, its header with the title, and its outline. */
-    protected void drawFrame(GuiGraphics graphics, SidePanelLayout layout, String title) {
+    protected void drawFrame(GuiGraphicsExtractor graphics, SidePanelLayout layout, String title) {
         int x = layout.x();
         int y = layout.y();
         int right = layout.right();
@@ -48,18 +48,18 @@ public abstract class SidePanel {
     }
 
     /** What's shown instead of a panel that has no room: {@code hint}, at the left of the screen. */
-    protected void drawHint(GuiGraphics graphics, SidePanelLayout layout, String hint) {
+    protected void drawHint(GuiGraphicsExtractor graphics, SidePanelLayout layout, String hint) {
         int width = layout.leftPos() - 2 * MARGIN;
         if (width < 30) return;
         int y = layout.y();
         for (FormattedCharSequence line : font.split(ui(hint), width)) {
-            graphics.drawString(font, line, MARGIN, y, TEXT_GRAY, false);
+            graphics.text(font, line, MARGIN, y, TEXT_GRAY, false);
             y += LINE_H;
         }
     }
 
-    protected void text(GuiGraphics graphics, String text, int x, int y, int color) {
-        graphics.drawString(font, ui(text), x, y, color, false);
+    protected void text(GuiGraphicsExtractor graphics, String text, int x, int y, int color) {
+        graphics.text(font, ui(text), x, y, color, false);
     }
 
     protected static Component ui(String text) {

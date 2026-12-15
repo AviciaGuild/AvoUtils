@@ -31,9 +31,9 @@
     "fabric-api": "*"
   },
   "suggests": {
-    "wynntils": ">=4.2.17"
+    "wynntils": ">=5.0.0-beta.1"
   },
   "breaks": {
-    "wynntils": "<4.2.17"
+    "wynntils": "<5.0.0-beta.1"
   }
 }

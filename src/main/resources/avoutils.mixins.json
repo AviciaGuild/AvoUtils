@@ -7,7 +7,7 @@
     "MenuPacketMixin",
     "ChatComponentMixin",
     "CommandSuggestionsMixin",
-    "GuiGraphicsMixin",
+    "GuiGraphicsExtractorMixin",
     "AbstractContainerScreenMixin",
     "PackRepositoryMixin",
     "PackSelectionModelMixin",

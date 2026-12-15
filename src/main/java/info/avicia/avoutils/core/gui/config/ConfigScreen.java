@@ -24,7 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
@@ -43,7 +43,7 @@ public class ConfigScreen extends Screen {
 
     private final ScrollViewport viewport = new ScrollViewport();
     private FlatButtonWidget doneButton;
-    // Built in init(), so render() draws the layout the widgets were placed for
+    // Built in init(), so extractRenderState() draws the layout the widgets were placed for
     private ConfigScreenLayout layout;
     // Each setting's control, so they can all be refreshed after a change
     private final List<SettingRow> rows = new ArrayList<>();
@@ -67,7 +67,7 @@ public class ConfigScreen extends Screen {
     @Override
     public void onClose() {
         if (this.minecraft != null) {
-            this.minecraft.setScreen(this.parent);
+            this.minecraft.gui.setScreen(this.parent);
         }
     }
 
@@ -83,7 +83,7 @@ public class ConfigScreen extends Screen {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc != null) {
                     mc.execute(() -> {
-                        if (mc.screen == this) {
+                        if (mc.gui.screen() == this) {
                             this.rebuildWidgets();
                         }
                     });
@@ -117,7 +117,7 @@ public class ConfigScreen extends Screen {
                 updateFeature.checkForUpdate().thenAccept(res -> {
                     Minecraft mc = Minecraft.getInstance();
                     mc.execute(() -> {
-                        if (mc.screen == this) {
+                        if (mc.gui.screen() == this) {
                             this.rebuildWidgets();
                         }
                     });
@@ -161,14 +161,14 @@ public class ConfigScreen extends Screen {
 
     /**
      * Adds a card control that scrolls with the viewport. These aren't drawable children because
-     * {@link #render} draws them clipped to the viewport.
+     * {@link #extractRenderState} draws them clipped to the viewport.
      */
     private <T extends AbstractWidget> T addScrolling(T widget) {
         return addWidget(viewport.track(widget));
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         context.fill(0, 0, width, height, UiStyle.SCREEN_BACKGROUND);
 
         CompatibilityHelper.drawScreenTitle(context, font, width, "\u00a7b\u00a7lAVOUTILS \u00a7f\u00a7lCONFIGS");
@@ -223,17 +223,23 @@ public class ConfigScreen extends Screen {
             }
         }
 
-        int effectiveMouseX = modalHost.isOpen() ? Integer.MIN_VALUE : mouseX;
-        int effectiveMouseY = modalHost.isOpen() ? Integer.MIN_VALUE : mouseY;
-        viewport.renderTracked(context, effectiveMouseX, effectiveMouseY, delta);
-        context.disableScissor();
-        viewport.drawScrollbar(context, cardRight + 6);
+        Runnable widgets = () -> {
+            viewport.renderTracked(context);
+            context.disableScissor();
+            viewport.drawScrollbar(context, cardRight + 6);
 
-        // Fixed widgets (Done)
-        super.render(context, effectiveMouseX, effectiveMouseY, delta);
+            // Fixed widgets (Done)
+            super.extractRenderState(context);
+        };
+        // Nothing behind an open modal reacts to the cursor
+        if (modalHost.isOpen()) {
+            context.extractWithoutMouse(widgets);
+        } else {
+            widgets.run();
+        }
 
         // Active modal overlay on top of everything
-        modalHost.render(context, width, height, mouseX, mouseY, delta);
+        modalHost.render(context, width, height);
     }
 
     @Override
@@ -334,7 +340,7 @@ public class ConfigScreen extends Screen {
         return super.charTyped(charInput);
     }
 
-    private void drawRightText(GuiGraphics context, String text, int rightX, int y, int color) {
+    private void drawRightText(GuiGraphicsExtractor context, String text, int rightX, int y, int color) {
         int width = font.width(Component.literal(text));
         CompatibilityHelper.drawTextWithShadow(context, font,
                 Component.literal(text), rightX - width, y, color);
@@ -344,7 +350,7 @@ public class ConfigScreen extends Screen {
      * Draws a section's card at its scrolled position and returns that Y, which the card's rows are
      * placed from.
      */
-    private int drawSectionCard(GuiGraphics context, ConfigSection section) {
+    private int drawSectionCard(GuiGraphicsExtractor context, ConfigSection section) {
         int y = layout.top(section) - viewport.getOffset();
         int cardH = layout.height(section);
         int cardLeft = SIDE_PADDING;

@@ -106,7 +106,7 @@ public final class WynnPillUtil {
         if (mc != null) {
             mc.execute(() -> {
                 if (mc.player != null) {
-                    mc.player.displayClientMessage(message, false);
+                    mc.player.sendSystemMessage(message);
                 }
             });
         }

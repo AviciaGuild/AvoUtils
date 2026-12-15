@@ -15,7 +15,7 @@ import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ResolvableProfile;
@@ -30,12 +30,12 @@ final class MinecraftGame implements RewardDistributor.Game {
     private int loggedStateId = -1;
 
     private static AbstractContainerMenu menu() {
-        return Minecraft.getInstance().screen instanceof AbstractContainerScreen<?> screen ? screen.getMenu() : null;
+        return Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> screen ? screen.getMenu() : null;
     }
 
     @Override
     public boolean memberListOpen() {
-        return Minecraft.getInstance().screen instanceof AbstractContainerScreen<?> screen
+        return Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> screen
                 && GuildRewardMenu.isMemberList(screen.getTitle().getString());
     }
 
@@ -78,15 +78,15 @@ final class MinecraftGame implements RewardDistributor.Game {
 
     @Override
     public void click(int slot) {
-        send(slot, 0, ClickType.PICKUP);
+        send(slot, 0, ContainerInput.PICKUP);
     }
 
     @Override
     public void pressKey(int slot, int key) {
-        send(slot, key - 1, ClickType.SWAP);
+        send(slot, key - 1, ContainerInput.SWAP);
     }
 
-    private static void send(int slot, int button, ClickType type) {
+    private static void send(int slot, int button, ContainerInput type) {
         Minecraft minecraft = Minecraft.getInstance();
         AbstractContainerMenu menu = menu();
         if (menu == null || minecraft.player == null || minecraft.getConnection() == null
