@@ -248,7 +248,7 @@ public class AvoWebSocketManager {
                                     .append(Component.literal("WARNING: ").withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD))
                                     .append(Component.literal("Your AvoUtils mod is outdated! Please update to use online features.")
                                             .withStyle(ChatFormatting.RED));
-                            mc.player.displayClientMessage(warning, false);
+                            mc.player.sendSystemMessage(warning);
                         }
                     } catch (Throwable ignored) {
                     }

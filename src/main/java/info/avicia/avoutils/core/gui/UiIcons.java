@@ -2,7 +2,7 @@ package info.avicia.avoutils.core.gui;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.joml.Matrix3x2fStack;
 
 /**
@@ -135,7 +135,7 @@ public final class UiIcons {
         }
 
         /** Draws the icon centered inside the GUI-pixel box {@code (x, y, width, height)}. */
-        public void draw(GuiGraphics graphics, int x, int y, int width, int height, int color) {
+        public void draw(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int color) {
             Matrix3x2fStack pose = graphics.pose();
             pose.pushMatrix();
             pose.translate(x, y);

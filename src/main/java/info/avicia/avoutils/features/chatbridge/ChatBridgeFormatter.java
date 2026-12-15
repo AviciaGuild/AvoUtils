@@ -143,7 +143,7 @@ public final class ChatBridgeFormatter {
             BridgeColorTheme theme) {
         Style textStyle = Style.EMPTY.withColor(theme.messageColor());
         if (wynntilsHandlesItems) {
-            // LocalPlayer.displayClientMessage routes through ChatListener.handleSystemMessage,
+            // LocalPlayer.sendSystemMessage routes through ChatListener.handleSystemMessage,
             // so Wynntils's ChatItemFeature natively decodes raw item strings into hoverable tooltips.
             return target.append(Component.literal(message).setStyle(textStyle));
         }

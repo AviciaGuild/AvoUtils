@@ -42,7 +42,7 @@ public class PartyFinderNotificationHandler {
                     MutableComponent formatted = WynnPillUtil.createPrefixedPill("AvoUtils", false)
                             .append(Component.literal(username).withStyle(ChatFormatting.WHITE))
                             .append(Component.literal(" has joined your party!").withStyle(ChatFormatting.GRAY));
-                    mc.player.displayClientMessage(formatted, false);
+                    mc.player.sendSystemMessage(formatted);
                     if (config.notificationSoundsEnabled) {
                         mc.player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
                     }
@@ -58,7 +58,7 @@ public class PartyFinderNotificationHandler {
                 if (PlayerUtil.isSelf(leaderName) && mc.player != null) {
                     MutableComponent formatted = WynnPillUtil.createPrefixedPill("AvoUtils", false)
                             .append(Component.literal("Your party is now full!").withStyle(ChatFormatting.GREEN));
-                    mc.player.displayClientMessage(formatted, false);
+                    mc.player.sendSystemMessage(formatted);
                     if (config.notificationSoundsEnabled) {
                         mc.player.playSound(SoundEvents.PLAYER_LEVELUP, 1.0f, 1.0f);
                     }
@@ -100,7 +100,7 @@ public class PartyFinderNotificationHandler {
                     "/apf join " + leaderName, "Click to join party");
             formatted.append(joinPill);
 
-            mc.player.displayClientMessage(formatted, false);
+            mc.player.sendSystemMessage(formatted);
             if (config.notificationSoundsEnabled) {
                 mc.player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
             }

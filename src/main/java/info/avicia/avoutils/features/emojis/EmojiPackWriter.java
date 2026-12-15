@@ -172,8 +172,8 @@ final class EmojiPackWriter {
         try {
             return currentPackFormat();
         } catch (IllegalStateException e) {
-            // The game version isn't set yet; 75 is 1.21.11's resource pack format
-            return 75;
+            // The game version isn't set yet; 104 is 26.4's resource pack format
+            return 104;
         }
     }
 

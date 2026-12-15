@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
 import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
@@ -20,22 +20,23 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 
 /**
- * Intercepts drawHoverEvent to render a large emoji preview when hovering over emoji text.
+ * Intercepts the hover effect of chat text to show a large emoji preview when hovering over emoji text.
  */
-@Mixin(GuiGraphics.class)
-public abstract class GuiGraphicsMixin {
+@Mixin(GuiGraphicsExtractor.class)
+public abstract class GuiGraphicsExtractorMixin {
 
     @Shadow
-    public abstract void renderTooltip(
+    public abstract void tooltip(
             Font textRenderer,
             List<ClientTooltipComponent> components,
             int x,
             int y,
             ClientTooltipPositioner positioner,
-            @Nullable Identifier texture
+            @Nullable Identifier texture,
+            int linesBeforeExtraSpace
     );
 
-    @Inject(method = "renderComponentHoverEffect", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "componentHoverEffect", at = @At("HEAD"), cancellable = true)
     private void avoutils$drawEmojiHoverTooltip(
             Font textRenderer,
             @Nullable Style style,
@@ -54,13 +55,14 @@ public abstract class GuiGraphicsMixin {
         EmojiTooltipHelper.EmojiHoverData data = EmojiTooltipHelper.parseEmojiHover(style.getHoverEvent());
         if (data != null) {
             List<ClientTooltipComponent> components = List.of(new EmojiTooltipComponent(data.replacement(), data.emojiName()));
-            this.renderTooltip(
+            this.tooltip(
                     textRenderer,
                     components,
                     mouseX,
                     mouseY,
                     DefaultTooltipPositioner.INSTANCE,
-                    null
+                    null,
+                    0
             );
             ci.cancel();
         }

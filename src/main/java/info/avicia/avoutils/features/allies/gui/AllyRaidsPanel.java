@@ -14,7 +14,7 @@ import info.avicia.avoutils.features.allies.AllyRaidsFeature.AlliedGuild;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -46,7 +46,9 @@ public final class AllyRaidsPanel extends SidePanel {
         this.feature = feature;
     }
 
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, AllyRaidsPanelLayout newLayout) {
+    public void render(GuiGraphicsExtractor graphics, AllyRaidsPanelLayout newLayout) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
         long nowSeconds = System.currentTimeMillis() / 1000;
         // The rows say how long ago, so they are rebuilt every minute too
         if (!newLayout.equals(layout) || builtVersion != feature.version() || builtMinute != nowSeconds / 60) {
@@ -131,7 +133,7 @@ public final class AllyRaidsPanel extends SidePanel {
     }
 
     /** The column titles, which stay put while the rows scroll. */
-    private void drawTableHead(GuiGraphics graphics) {
+    private void drawTableHead(GuiGraphicsExtractor graphics) {
         int headY = centeredY(layout.headTop(), TABLE_HEAD_H);
         String count = rows.size() + (rows.size() == 1 ? " ally" : " allies");
         text(graphics, count, layout.contentLeft(), headY, TEXT_GRAY);
@@ -140,7 +142,7 @@ public final class AllyRaidsPanel extends SidePanel {
         graphics.fill(layout.x() + BORDER, lineY, layout.right() - BORDER, lineY + 1, UiStyle.MODAL_SEPARATOR);
     }
 
-    private void drawRow(GuiGraphics graphics, Row row, int y, boolean hovered) {
+    private void drawRow(GuiGraphicsExtractor graphics, Row row, int y, boolean hovered) {
         int background = hovered ? ROW_HOVER : row.odd() ? ROW_ODD : 0;
         if (background != 0) {
             graphics.fill(layout.x() + BORDER, y, layout.right() - BORDER, y + ROW_H, background);
@@ -151,7 +153,7 @@ public final class AllyRaidsPanel extends SidePanel {
     }
 
     /** The guild's whole name, and the day of its last guild raid or since when none was seen. */
-    private void showTooltip(GuiGraphics graphics, AlliedGuild guild, int mouseX, int mouseY) {
+    private void showTooltip(GuiGraphicsExtractor graphics, AlliedGuild guild, int mouseX, int mouseY) {
         ZoneId zone = ZoneId.systemDefault();
         String raid = guild.lastGraidAt() != null
                 ? "Last guild raid: " + RaidAge.dateAndTime(guild.lastGraidAt(), zone)

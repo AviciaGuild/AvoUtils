@@ -3,7 +3,7 @@ package info.avicia.avoutils.features.emojis;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -60,7 +60,7 @@ public class EmojiTooltipComponent implements ClientTooltipComponent {
     }
 
     @Override
-    public void renderImage(Font textRenderer, int x, int y, int width, int height, GuiGraphics context) {
+    public void extractImage(Font textRenderer, int x, int y, int width, int height, GuiGraphicsExtractor context) {
         if (emojiChar == null || emojiChar.isEmpty()) {
             return;
         }
@@ -85,7 +85,7 @@ public class EmojiTooltipComponent implements ClientTooltipComponent {
         try {
             matrices.translate(emojiX, emojiY);
             matrices.scale(scale, scale);
-            context.drawString(textRenderer, emojiComponent, 0, localYOffset, CommonColors.WHITE, false);
+            context.text(textRenderer, emojiComponent, 0, localYOffset, CommonColors.WHITE, false);
         } finally {
             matrices.popMatrix();
         }
@@ -94,7 +94,7 @@ public class EmojiTooltipComponent implements ClientTooltipComponent {
         int textWidth = textRenderer.width(label);
         int textX = x + Math.max(0, (width - textWidth) / 2);
         int textY = y + size + 5;
-        context.drawString(textRenderer, label, textX, textY, 0xFFAAAAAA);
+        context.text(textRenderer, label, textX, textY, 0xFFAAAAAA);
     }
 }
 

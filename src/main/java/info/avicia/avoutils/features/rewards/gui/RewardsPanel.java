@@ -29,7 +29,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -121,7 +121,9 @@ public final class RewardsPanel extends SidePanel {
         this.feature = feature;
     }
 
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta, RewardsPanelLayout newLayout) {
+    public void render(GuiGraphicsExtractor graphics, RewardsPanelLayout newLayout) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
         if (!newLayout.equals(layout) || builtVersion != feature.version()) {
             rebuild(newLayout);
         }
@@ -130,7 +132,7 @@ public final class RewardsPanel extends SidePanel {
             return;
         }
         if (expandButton != null) {
-            expandButton.render(graphics, mouseX, mouseY, delta);
+            expandButton.extractRenderState(graphics);
             return;
         }
 
@@ -146,7 +148,7 @@ public final class RewardsPanel extends SidePanel {
         int right = layout.right();
         drawFrame(graphics, layout, title);
         for (AbstractWidget button : headerButtons) {
-            button.render(graphics, mouseX, mouseY, delta);
+            button.extractRenderState(graphics);
         }
         if (table) {
             drawTableHead(graphics);
@@ -169,11 +171,11 @@ public final class RewardsPanel extends SidePanel {
         int messageY = layout.listTop() + 8 - offset;
         for (FormattedCharSequence line : message) {
             int lineWidth = Math.max(0, font.width(line) - 1);
-            graphics.drawString(font, line, x + (layout.width() - lineWidth) / 2, centeredY(messageY, LINE_H),
+            graphics.text(font, line, x + (layout.width() - lineWidth) / 2, centeredY(messageY, LINE_H),
                     TEXT_GRAY, false);
             messageY += LINE_H;
         }
-        viewport.renderTracked(graphics, mouseX, mouseY, delta);
+        viewport.renderTracked(graphics);
         graphics.disableScissor();
         viewport.drawScrollbar(graphics, right - BORDER - 3);
         graphics.fill(x + BORDER, listBottom, right - BORDER, listBottom + 1, UiStyle.MODAL_SEPARATOR);
@@ -191,7 +193,7 @@ public final class RewardsPanel extends SidePanel {
             graphics.fill(left, barY, left + (int) Math.round(progress * width), barY + BAR_H, UiStyle.ACCENT_BLUE);
         }
         for (AbstractWidget button : footerButtons) {
-            button.render(graphics, mouseX, mouseY, delta);
+            button.extractRenderState(graphics);
         }
         if (status.whole() != null && mouseX >= x && mouseX < right && mouseY >= statusTop && mouseY < lineY) {
             graphics.setTooltipForNextFrame(font, status.whole(), mouseX, mouseY);
@@ -474,7 +476,7 @@ public final class RewardsPanel extends SidePanel {
     }
 
     /** The column titles over the totals, right-aligned to each column, staying put while the rows scroll. */
-    private void drawTableHead(GuiGraphics graphics) {
+    private void drawTableHead(GuiGraphicsExtractor graphics) {
         int headY = centeredY(layout.headTop(), TABLE_HEAD_H);
         int totalsY = centeredY(layout.totalsTop(), TOTALS_H);
         int count = feature.players().size();
@@ -497,7 +499,7 @@ public final class RewardsPanel extends SidePanel {
     }
 
     /** A row's background, the active one marked, and its name; the numbers and ▶ are widgets on top. */
-    private void drawRow(GuiGraphics graphics, Row row, int y, boolean hovered) {
+    private void drawRow(GuiGraphicsExtractor graphics, Row row, int y, boolean hovered) {
         int left = layout.x() + BORDER;
         int right = layout.right() - BORDER;
         PlayerEntry player = row.player();
@@ -532,7 +534,7 @@ public final class RewardsPanel extends SidePanel {
     }
 
     /** An indented sub-row under a player: subtle └ tree branch + item name on the left; count pill is a widget. */
-    private void drawCustomRow(GuiGraphics graphics, CustomRow sub, int y, boolean hovered) {
+    private void drawCustomRow(GuiGraphicsExtractor graphics, CustomRow sub, int y, boolean hovered) {
         int left = layout.x() + BORDER;
         int right = layout.right() - BORDER;
         int background = hovered ? ROW_HOVER : sub.odd() ? ROW_ODD : 0;
@@ -551,7 +553,7 @@ public final class RewardsPanel extends SidePanel {
     }
 
     /** The slider's line: the reward on the left, the amount chosen on the right; the slider and buttons are widgets. */
-    private void drawEditor(GuiGraphics graphics, int y) {
+    private void drawEditor(GuiGraphicsExtractor graphics, int y) {
         int left = layout.x() + BORDER;
         int right = layout.right() - BORDER;
         graphics.fill(left, y, right, y + EDITOR_H, EDITOR_BACKGROUND);
@@ -564,7 +566,7 @@ public final class RewardsPanel extends SidePanel {
     }
 
     /** Full tooltip for a truncated player name, custom item name, or editor label. */
-    private void showNameTooltip(GuiGraphics graphics, int mouseX, int mouseY, int offset) {
+    private void showNameTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int offset) {
         if (mouseX >= layout.tableLeft() && mouseX < layout.nameRight()) {
             for (Row row : rows) {
                 int y = row.y() - offset;
@@ -631,7 +633,7 @@ public final class RewardsPanel extends SidePanel {
         for (RewardsFeature.StatusLine status : feature.statusLines()) {
             for (FormattedText part : font.getSplitter().splitLines(status.text(), width, UI)) {
                 if (lines.size() < MAX_STATUS_LINES) {
-                    lines.add(new Line(part.getString(), status.color()));
+                    lines.add(new Line(part.getString(Integer.MAX_VALUE), status.color()));
                 } else {
                     cut = true;
                 }
@@ -668,14 +670,14 @@ public final class RewardsPanel extends SidePanel {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             int background = !active ? BUTTON_OFF : isHovered() ? BUTTON_HOVER : BUTTON_BACKGROUND;
             graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), background);
             CompatibilityHelper.drawBorder(graphics, getX(), getY(), getWidth(), getHeight(), BUTTON_BORDER);
             drawContent(graphics, active ? color : TEXT_OFF);
         }
 
-        protected abstract void drawContent(GuiGraphics graphics, int contentColor);
+        protected abstract void drawContent(GuiGraphicsExtractor graphics, int contentColor);
 
         @Override
         protected void updateWidgetNarration(NarrationElementOutput output) {
@@ -694,7 +696,7 @@ public final class RewardsPanel extends SidePanel {
         }
 
         @Override
-        protected void drawContent(GuiGraphics graphics, int contentColor) {
+        protected void drawContent(GuiGraphicsExtractor graphics, int contentColor) {
             String label = getMessage().getString();
             int labelW = textWidth(label);
             if (trailingIcon == null) {
@@ -722,7 +724,7 @@ public final class RewardsPanel extends SidePanel {
         }
 
         @Override
-        protected void drawContent(GuiGraphics graphics, int contentColor) {
+        protected void drawContent(GuiGraphicsExtractor graphics, int contentColor) {
             icon.draw(graphics, getX(), getY(), getWidth(), getHeight(), contentColor);
         }
     }
@@ -747,7 +749,7 @@ public final class RewardsPanel extends SidePanel {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             if (isHovered() || open) {
                 graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), CELL_HOVER);
                 CompatibilityHelper.drawBorder(graphics, getX(), getY(), getWidth(), getHeight(), CELL_OUTLINE);

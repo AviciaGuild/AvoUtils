@@ -2,7 +2,7 @@ package info.avicia.avoutils.core.gui;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 
 /**
@@ -93,28 +93,27 @@ public final class ScrollViewport {
 
     /**
      * Clips subsequent drawing to the visible region between {@code left} and {@code right}. Must be
-     * paired with {@link GuiGraphics#disableScissor()}.
+     * paired with {@link GuiGraphicsExtractor#disableScissor()}.
      */
-    public void enableScissor(GuiGraphics context, int left, int right) {
+    public void enableScissor(GuiGraphicsExtractor context, int left, int right) {
         context.enableScissor(left, top, right, bottom);
     }
 
     /**
      * Renders the tracked widgets; call between {@link #enableScissor} and
-     * {@link GuiGraphics#disableScissor()}. Hover is suppressed while the cursor is outside the
-     * visible region, so a clipped half of a widget can't light up the visible half.
+     * {@link GuiGraphicsExtractor#disableScissor()}. Widgets ignore the cursor outside the active
+     * scissor, so a clipped half of a widget can't light up the visible half.
      */
-    public void renderTracked(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        int hoverY = contains(mouseY) ? mouseY : Integer.MIN_VALUE;
+    public void renderTracked(GuiGraphicsExtractor context) {
         for (TrackedWidget tracked : trackedWidgets) {
-            tracked.widget().render(context, mouseX, hoverY, delta);
+            tracked.widget().extractRenderState(context);
         }
     }
 
     /**
      * Draws a thin scrollbar with its left edge at {@code x}, only when the content overflows.
      */
-    public void drawScrollbar(GuiGraphics context, int x) {
+    public void drawScrollbar(GuiGraphicsExtractor context, int x) {
         int maxOffset = getMaxOffset();
         if (maxOffset == 0) {
             return;

@@ -10,7 +10,7 @@ import info.avicia.avoutils.core.util.WynnPillUtil;
 import java.util.List;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /**
  * Commands that flip toggle settings, such as /avo bridge, built from the declarations in

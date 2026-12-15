@@ -4,13 +4,14 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 
@@ -70,11 +71,6 @@ public class FlatTextFieldWidget extends AbstractWidget {
 
     public FlatTextFieldWidget withMaxLength(int maxLength) {
         this.inner.setMaxLength(maxLength);
-        return this;
-    }
-
-    public FlatTextFieldWidget withFilter(Predicate<String> filter) {
-        this.inner.setFilter(filter);
         return this;
     }
 
@@ -227,8 +223,23 @@ public class FlatTextFieldWidget extends AbstractWidget {
         return inner.charTyped(charInput);
     }
 
+    /** Text still being composed with an input method (IME), or null once it's done; the game draws it by the caret. */
     @Override
-    protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public boolean preeditUpdated(PreeditEvent preedit) {
+        if (!this.active || !this.visible || !isFocused()) {
+            return false;
+        }
+        return inner.preeditUpdated(preedit);
+    }
+
+    /** While it is being typed in, keys like space and the arrows are the field's, not the game's keyboard navigation. */
+    @Override
+    public boolean capturesInput() {
+        return this.active && this.visible && isFocused() && inner.capturesInput();
+    }
+
+    @Override
+    protected void extractWidgetRenderState(GuiGraphicsExtractor context) {
         syncInnerBounds();
         syncActiveState();
 
@@ -263,7 +274,7 @@ public class FlatTextFieldWidget extends AbstractWidget {
                     x + PAD_LEFT, inner.getY(), prefixColor);
         }
 
-        inner.render(context, mouseX, mouseY, delta);
+        inner.extractRenderState(context);
     }
 
     @Override

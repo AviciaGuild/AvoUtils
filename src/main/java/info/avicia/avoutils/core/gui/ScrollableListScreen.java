@@ -1,6 +1,6 @@
 package info.avicia.avoutils.core.gui;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -53,9 +53,9 @@ public abstract class ScrollableListScreen extends Screen {
 
     /**
      * Clips drawing to the list viewport so partly scrolled rows don't paint over the top bar. Must
-     * be paired with {@link GuiGraphics#disableScissor()}.
+     * be paired with {@link GuiGraphicsExtractor#disableScissor()}.
      */
-    protected void enableListScissor(GuiGraphics context, int listTop) {
+    protected void enableListScissor(GuiGraphicsExtractor context, int listTop) {
         context.enableScissor(0, listTop, width, getListBottom());
     }
 }

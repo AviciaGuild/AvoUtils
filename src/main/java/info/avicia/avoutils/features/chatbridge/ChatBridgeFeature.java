@@ -275,7 +275,7 @@ public class ChatBridgeFeature implements AvoFeature {
                     formatted,
                     continuationPrefix,
                     useShield,
-                    () -> mc.player.displayClientMessage(formatted, false));
+                    () -> mc.player.sendSystemMessage(formatted));
         }
     }
 

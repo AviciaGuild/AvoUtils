@@ -11,8 +11,8 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 import static com.mojang.brigadier.arguments.StringArgumentType.word;
 import static com.mojang.brigadier.arguments.StringArgumentType.getString;
 
@@ -58,7 +58,7 @@ public class PartyCommand {
         }
         Minecraft client = Minecraft.getInstance();
         if (client != null) {
-            client.setScreen(new PartyListScreen(
+            client.gui.setScreen(new PartyListScreen(
                     pfFeature.getApiClient(),
                     pfFeature.getPartySyncer(),
                     pfFeature.getInviteHandler(),

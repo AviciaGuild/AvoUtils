@@ -191,7 +191,7 @@ class ChatBridgeFormatterTest {
 
     private static List<StyledSegment> flatten(Component component) {
         List<StyledSegment> out = new ArrayList<>();
-        component.visit((style, text) -> {
+        component.visitUnbounded((style, text) -> {
             if (!text.isEmpty()) {
                 out.add(new StyledSegment(style, text));
             }

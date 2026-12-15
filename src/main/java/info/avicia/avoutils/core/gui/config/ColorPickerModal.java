@@ -12,7 +12,7 @@ import info.avicia.avoutils.features.chatbridge.ChatBridgeFormatter;
 import java.awt.Color;
 import java.util.function.IntConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -123,11 +123,11 @@ public class ColorPickerModal extends Screen implements ModalOverlay {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         CompatibilityHelper.drawModalFrame(context, layout.modalX(), layout.modalY(), layout.modalW(), layout.modalH());
 
         // Header title
-        context.drawCenteredString(font, Component.literal("\u00a7b\u00a7l" + headerTitle),
+        context.centeredText(font, Component.literal("\u00a7b\u00a7l" + headerTitle),
                 width / 2, layout.titleY(), UiStyle.TEXT_WHITE);
 
         int cx = layout.contentX();
@@ -175,7 +175,7 @@ public class ColorPickerModal extends Screen implements ModalOverlay {
 
         // ── Curated preset swatches (2 x 8) ──────────────────────────────
         int cellW = layout.presetCellW();
-        int hoveredPreset = layout.presetIndexAt(mouseX, mouseY, PRESETS.length);
+        int hoveredPreset = layout.presetIndexAt(context.mouseX(), context.mouseY(), PRESETS.length);
         for (int i = 0; i < PRESETS.length; i++) {
             int px = layout.presetX(i);
             int presetY = layout.presetY(i);
@@ -195,7 +195,7 @@ public class ColorPickerModal extends Screen implements ModalOverlay {
         CompatibilityHelper.drawBorder(context, sx, sy, 14, 14, 0x88FFFFFF);
 
         updateResetState();
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
     @Override

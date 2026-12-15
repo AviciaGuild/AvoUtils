@@ -1,13 +1,13 @@
 {
   "required": true,
   "package": "info.avicia.avoutils.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "client": [
     "ClientPacketListenerMixin",
     "MenuPacketMixin",
     "ChatComponentMixin",
     "CommandSuggestionsMixin",
-    "GuiGraphicsMixin",
+    "GuiGraphicsExtractorMixin",
     "AbstractContainerScreenMixin",
     "PackRepositoryMixin",
     "PackSelectionModelMixin",

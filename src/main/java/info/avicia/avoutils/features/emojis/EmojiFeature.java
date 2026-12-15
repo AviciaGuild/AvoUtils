@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 public class EmojiFeature implements AvoFeature {
     public static final FontDescription EMOJI_FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath(AvoUtilsMod.MOD_ID, "emojis"));
@@ -206,10 +206,9 @@ public class EmojiFeature implements AvoFeature {
     public void handleReloadCommand() {
         Minecraft client = Minecraft.getInstance();
         if (client != null && client.player != null) {
-            client.player.displayClientMessage(
+            client.player.sendSystemMessage(
                     WynnPillUtil.createPrefixedPill("AvoUtils", false)
-                            .append(Component.literal("Checking and updating emojis...").withStyle(ChatFormatting.GRAY)),
-                    false
+                            .append(Component.literal("Checking and updating emojis...").withStyle(ChatFormatting.GRAY))
             );
         }
         reloadEmojis().thenRun(() -> {
@@ -217,10 +216,9 @@ public class EmojiFeature implements AvoFeature {
             if (c != null) {
                 c.execute(() -> {
                     if (c.player != null) {
-                        c.player.displayClientMessage(
+                        c.player.sendSystemMessage(
                                 WynnPillUtil.createPrefixedPill("AvoUtils", false)
-                                        .append(Component.literal("Emojis updated successfully!").withStyle(ChatFormatting.GREEN)),
-                                false
+                                        .append(Component.literal("Emojis updated successfully!").withStyle(ChatFormatting.GREEN))
                         );
                     }
                 });
@@ -231,10 +229,9 @@ public class EmojiFeature implements AvoFeature {
                 c.execute(() -> {
                     if (c.player != null) {
                         String err = ex.getCause() != null ? ex.getCause().getMessage() : ex.getMessage();
-                        c.player.displayClientMessage(
+                        c.player.sendSystemMessage(
                                 WynnPillUtil.createPrefixedPill("AvoUtils", true)
-                                        .append(Component.literal("Failed to update emojis: " + err).withStyle(ChatFormatting.RED)),
-                                false
+                                        .append(Component.literal("Failed to update emojis: " + err).withStyle(ChatFormatting.RED))
                         );
                     }
                 });

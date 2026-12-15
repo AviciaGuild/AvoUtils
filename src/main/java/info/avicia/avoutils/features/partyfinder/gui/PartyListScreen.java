@@ -20,11 +20,12 @@ import info.avicia.avoutils.core.util.ClientThread;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.network.chat.Component;
 import com.google.gson.JsonObject;
 
@@ -81,7 +82,7 @@ public class PartyListScreen extends ScrollableListScreen {
 
         // Create Party button
         createPartyButton = addRenderableWidget(new FlatButtonWidget(width - SIDE_PADDING - 120, buttonY, 120, 20, Component.literal("Create Party"), () -> openCreateModal()).withIcon(UiIcons.PLUS));
-        createPartyButton.visible = true;
+        createPartyButton.setVisible(true);
 
         // View Party button (when in an active party)
         viewPartyButton = addRenderableWidget(new FlatButtonWidget(width - SIDE_PADDING - 80, buttonY, 80, 20, Component.literal("View Party"), () -> {
@@ -90,7 +91,7 @@ public class PartyListScreen extends ScrollableListScreen {
                 openDetailModal(activeParty);
             }
         }));
-        viewPartyButton.visible = false;
+        viewPartyButton.setVisible(false);
 
         // Invite All button (when party owned)
         inviteAllButton = addRenderableWidget(new FlatButtonWidget(width - SIDE_PADDING - 155, buttonY, 70, 20, Component.literal("Invite All"), () -> {
@@ -99,7 +100,7 @@ public class PartyListScreen extends ScrollableListScreen {
                 inviteHandler.inviteAll(ownedParty.memberNames(), PlayerUtil.selfName(), InGamePartyTracker.getInstance().getLastPartyListMembers());
             }
         }));
-        inviteAllButton.visible = false;
+        inviteAllButton.setVisible(false);
 
         updateButtonVisibility();
         applyScroll(parties.size() * ROW_HEIGHT, LIST_TOP, 0);
@@ -188,9 +189,9 @@ public class PartyListScreen extends ScrollableListScreen {
     private void updateButtonVisibility() {
         PartyData ownedParty = getOwnedParty();
         PartyData activeParty = ownedParty != null ? ownedParty : getJoinedParty();
-        if (createPartyButton != null) createPartyButton.visible = activeParty == null;
-        if (viewPartyButton != null) viewPartyButton.visible = activeParty != null;
-        if (inviteAllButton != null) inviteAllButton.visible = ownedParty != null;
+        if (createPartyButton != null) createPartyButton.setVisible(activeParty == null);
+        if (viewPartyButton != null) viewPartyButton.setVisible(activeParty != null);
+        if (inviteAllButton != null) inviteAllButton.setVisible(ownedParty != null);
     }
 
     private PartyData getActiveParty() {
@@ -268,7 +269,7 @@ public class PartyListScreen extends ScrollableListScreen {
     // ── Rendering ────────────────────────────────────────────────────────
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         // Background
         context.fill(0, 0, width, height, UiStyle.SCREEN_BACKGROUND);
         // Title
@@ -281,17 +282,17 @@ public class PartyListScreen extends ScrollableListScreen {
         } else if (parties.isEmpty()) {
             CompatibilityHelper.drawCenteredMessage(context, font, width, height, "§7No active parties. Create one to get started!");
         } else {
-            renderPartyList(context, mouseX, mouseY);
+            renderPartyList(context, context.mouseX(), context.mouseY());
         }
 
         // Render buttons
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
 
         // Modal overlay on top of everything
-        modalHost.render(context, width, height, mouseX, mouseY, delta);
+        modalHost.render(context, width, height);
     }
 
-    private void renderPartyList(GuiGraphics context, int mouseX, int mouseY) {
+    private void renderPartyList(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         int listBottom = getListBottom();
         enableListScissor(context, LIST_TOP);
 
@@ -440,6 +441,19 @@ public class PartyListScreen extends ScrollableListScreen {
             return false;
         }
         return super.charTyped(charInput);
+    }
+
+    @Override
+    public boolean preeditUpdated(PreeditEvent preedit) {
+        if (modalHost.isOpen()) {
+            return modalHost.preeditUpdated(preedit);
+        }
+        return super.preeditUpdated(preedit);
+    }
+
+    @Override
+    public boolean isInputCaptured() {
+        return modalHost.isOpen() ? modalHost.isInputCaptured() : super.isInputCaptured();
     }
 
     public void onInGamePartyChanged() {

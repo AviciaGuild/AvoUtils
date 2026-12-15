@@ -2,7 +2,7 @@ package info.avicia.avoutils.core.auth;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.mojang.authlib.minecraft.MinecraftSessionService;
+import com.mojang.authlib.minecraft.SessionService;
 import info.avicia.avoutils.core.config.ModConfig;
 import info.avicia.avoutils.testutil.TestReflection;
 import net.minecraft.client.Minecraft;
@@ -186,7 +186,7 @@ class AvoAuthServiceTest {
             return null;
         }).when(sameThread).execute(any(Runnable.class));
         TestReflection.set(fresh, "authExecutor", sameThread);
-        MinecraftSessionService sessionService = mock(MinecraftSessionService.class);
+        SessionService sessionService = mock(SessionService.class);
 
         try (MockedStatic<Minecraft> mc = mockStatic(Minecraft.class)) {
             Minecraft client = mock(Minecraft.class);

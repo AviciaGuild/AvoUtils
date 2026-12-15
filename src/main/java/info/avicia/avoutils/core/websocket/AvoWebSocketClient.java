@@ -30,6 +30,7 @@ public class AvoWebSocketClient extends WebSocketClient {
                               BiConsumer<String, JsonObject> eventHandler,
                               Runnable onOpenCallback, IntConsumer onCloseCallback) {
         super(serverUri, httpHeaders);
+        setDaemon(true);
         setConnectionLostTimeout(30);
         this.eventHandler = eventHandler;
         this.onOpenCallback = onOpenCallback;

@@ -30,7 +30,7 @@ import java.util.concurrent.CompletionException;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -141,8 +141,8 @@ public class RewardsFeature implements AvoFeature {
 
     // ── Container screen hooks (AbstractContainerScreenMixin) ──────────
 
-    public void renderPanel(AbstractContainerScreen<?> screen, GuiGraphics graphics, int mouseX, int mouseY,
-                            float delta, int leftPos, int topPos, int imageHeight) {
+    public void renderPanel(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int leftPos, int topPos,
+                            int imageHeight) {
         if (!isMemberList(screen) || notManagement || !WynncraftServerPolicy.isNetworkingAllowed()) return;
         if (screen != lastScreen) {
             lastScreen = screen;
@@ -154,8 +154,7 @@ public class RewardsFeature implements AvoFeature {
         if (panel == null) {
             panel = new RewardsPanel(this);
         }
-        panel.render(graphics, mouseX, mouseY, delta,
-                new RewardsPanelLayout(screen.width, screen.height, leftPos, topPos, imageHeight));
+        panel.render(graphics, new RewardsPanelLayout(screen.width, screen.height, leftPos, topPos, imageHeight));
     }
 
     /** True if the click is used up: it was on the panel, or a run is going, which slot clicks would disturb. */

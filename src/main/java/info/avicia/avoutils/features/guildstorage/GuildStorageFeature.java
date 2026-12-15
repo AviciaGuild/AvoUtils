@@ -282,7 +282,7 @@ public class GuildStorageFeature implements AvoFeature {
         Minecraft.getInstance().execute(() -> {
             var player = Minecraft.getInstance().player;
             if (player != null) {
-                player.displayClientMessage(message, false);
+                player.sendSystemMessage(message);
                 if (withSound) {
                     player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
                 }

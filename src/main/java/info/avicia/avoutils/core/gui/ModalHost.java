@@ -1,11 +1,12 @@
 package info.avicia.avoutils.core.gui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.PreeditEvent;
 
 /**
  * Hosts a single active {@link ModalOverlay} screen on top of a parent screen, handling resize,
@@ -32,6 +33,10 @@ public final class ModalHost {
     }
 
     public void close() {
+        if (activeModal != null) {
+            // A text field left focused would keep the game's text input switched on
+            activeModal.clearFocus();
+        }
         if (activeModal instanceof ModalOverlay overlay) {
             overlay.onCloseModal();
         }
@@ -44,10 +49,10 @@ public final class ModalHost {
         }
     }
 
-    public void render(GuiGraphics context, int width, int height, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphicsExtractor context, int width, int height) {
         if (activeModal != null) {
             context.fill(0, 0, width, height, UiStyle.MODAL_OVERLAY);
-            activeModal.render(context, mouseX, mouseY, delta);
+            activeModal.extractRenderState(context);
         }
     }
 
@@ -73,5 +78,14 @@ public final class ModalHost {
 
     public boolean charTyped(CharacterEvent charInput) {
         return activeModal != null && activeModal.charTyped(charInput);
+    }
+
+    public boolean preeditUpdated(PreeditEvent preedit) {
+        return activeModal != null && activeModal.preeditUpdated(preedit);
+    }
+
+    /** True while a text field of the modal is being typed in. */
+    public boolean isInputCaptured() {
+        return activeModal != null && activeModal.isInputCaptured();
     }
 }

@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /**
  * Registers the Anni party roster feature: the WebSocket listener that keeps the local cached
@@ -55,7 +55,7 @@ public class AnniPartyFeature implements AvoFeature {
             client.execute(() -> {
                 PartyFinderFeature pfFeature = AvoUtilsMod.getInstance().getFeature(PartyFinderFeature.class);
                 if (pfFeature != null) {
-                    client.setScreen(new AnniPartyScreen(this, pfFeature.getInviteHandler()));
+                    client.gui.setScreen(new AnniPartyScreen(this, pfFeature.getInviteHandler()));
                 }
             });
             return 1;

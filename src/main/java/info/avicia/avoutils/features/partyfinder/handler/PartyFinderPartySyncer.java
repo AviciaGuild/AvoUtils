@@ -250,7 +250,7 @@ public class PartyFinderPartySyncer {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null) {
             mc.execute(() -> {
-                if (mc.screen instanceof PartyListScreen screen) {
+                if (mc.gui.screen() instanceof PartyListScreen screen) {
                     screen.onInGamePartyChanged();
                 }
             });

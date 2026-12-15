@@ -193,7 +193,12 @@ final class EmojiDownloader {
         List<Map.Entry<String, String>> entries = new ArrayList<>(allEmojis.entrySet());
         Set<String> downloadedEmojis = ConcurrentHashMap.newKeySet();
         AtomicBoolean anyNewImage = new AtomicBoolean(false);
-        ExecutorService downloadExecutor = Executors.newFixedThreadPool(8);
+        // Daemon threads: since 26.x the game waits for other threads when quitting, and must not wait for downloads
+        ExecutorService downloadExecutor = Executors.newFixedThreadPool(8, r -> {
+            Thread t = new Thread(r, "AvoEmoji-Download");
+            t.setDaemon(true);
+            return t;
+        });
 
         try {
             List<CompletableFuture<Void>> futures = new ArrayList<>();
