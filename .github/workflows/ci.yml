@@ -47,8 +47,6 @@ jobs:
 
       # Caches the Gradle User Home (wrapper, dependencies, Minecraft jars). Only
       # runs on the default branch save it; every other run restores from there.
-      # The default cache provider is a proprietary component, free for public
-      # repositories; "cache-provider: basic" selects the MIT-licensed one.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 

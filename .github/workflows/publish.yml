@@ -24,7 +24,6 @@ on:
     tags:
       - 'v*'
 
-# Read-only by default; the release job asks for write access itself.
 permissions:
   contents: read
 
@@ -74,14 +73,9 @@ jobs:
 
       # Caches the Gradle User Home (wrapper, dependencies, Minecraft jars). Only
       # runs on the default branch save it; every other run restores from there.
-      # The default cache provider is a proprietary component, free for public
-      # repositories; "cache-provider: basic" selects the MIT-licensed one.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # Values reach the scripts through the environment. Writing ${{ }} inside a
-      # script would paste the value into the shell source, where a tag name or a
-      # commit subject could run as code.
       - name: Determine Version
         id: determine_version
         shell: bash
@@ -155,7 +149,6 @@ jobs:
           echo "jar=${release_jars[0]}" >> "$GITHUB_OUTPUT"
 
       # target_commitish pins a newly created tag to the commit that was built.
-      # Without it the tag is cut from whatever the default branch's head is.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -166,9 +159,6 @@ jobs:
           draft: false
           prerelease: ${{ contains(needs.build.outputs.version, '-') }}
 
-  # Runs after the GitHub release, so the tag that the next version number is
-  # derived from exists before anything reaches Modrinth. If this job fails,
-  # "Re-run failed jobs" publishes the same build without minting a new version.
   modrinth-publish:
     needs: [build, github-release]
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.should_publish_modrinth == 'true' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') }}
