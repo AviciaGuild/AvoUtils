@@ -25,6 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.network.chat.Component;
 import com.google.gson.JsonObject;
 
@@ -440,6 +441,19 @@ public class PartyListScreen extends ScrollableListScreen {
             return false;
         }
         return super.charTyped(charInput);
+    }
+
+    @Override
+    public boolean preeditUpdated(PreeditEvent preedit) {
+        if (modalHost.isOpen()) {
+            return modalHost.preeditUpdated(preedit);
+        }
+        return super.preeditUpdated(preedit);
+    }
+
+    @Override
+    public boolean isInputCaptured() {
+        return modalHost.isOpen() ? modalHost.isInputCaptured() : super.isInputCaptured();
     }
 
     public void onInGamePartyChanged() {

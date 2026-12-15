@@ -10,6 +10,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 
@@ -186,6 +187,17 @@ public class FlatColorWidget extends AbstractWidget {
     public boolean charTyped(CharacterEvent charInput) {
         hexField.active = this.active;
         return hexField.charTyped(charInput);
+    }
+
+    @Override
+    public boolean preeditUpdated(PreeditEvent preedit) {
+        hexField.active = this.active;
+        return hexField.preeditUpdated(preedit);
+    }
+
+    @Override
+    public boolean capturesInput() {
+        return this.active && hexField.capturesInput();
     }
 
     /** Inserts text into the hex input (useful for tests and programmatic paste). */

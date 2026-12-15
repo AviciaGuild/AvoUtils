@@ -11,6 +11,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 
@@ -220,6 +221,21 @@ public class FlatTextFieldWidget extends AbstractWidget {
             return false;
         }
         return inner.charTyped(charInput);
+    }
+
+    /** Text still being composed with an input method (IME), or null once it's done; the game draws it by the caret. */
+    @Override
+    public boolean preeditUpdated(PreeditEvent preedit) {
+        if (!this.active || !this.visible || !isFocused()) {
+            return false;
+        }
+        return inner.preeditUpdated(preedit);
+    }
+
+    /** While it is being typed in, keys like space and the arrows are the field's, not the game's keyboard navigation. */
+    @Override
+    public boolean capturesInput() {
+        return this.active && this.visible && isFocused() && inner.capturesInput();
     }
 
     @Override

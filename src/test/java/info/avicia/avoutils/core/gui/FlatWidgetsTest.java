@@ -9,6 +9,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,11 +20,15 @@ import org.mockito.MockedStatic;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -181,6 +186,32 @@ class FlatWidgetsTest {
     }
 
     @Test
+    void textFieldTakesTheKeyboardOnlyWhileFocused() {
+        FlatTextFieldWidget field = new FlatTextFieldWidget(stubFont(), 10, 10, 120, 16, Component.literal("Test"));
+        verify(client, never()).onTextInputFocusChange(any(), anyBoolean());
+        assertFalse(field.capturesInput());
+
+        field.onClick(leftClick(20, 15), false);
+        verify(client).onTextInputFocusChange(any(), eq(true));
+        assertTrue(field.capturesInput(), "space and the arrow keys are text editing, not keyboard navigation");
+
+        field.setFocused(false);
+        verify(client).onTextInputFocusChange(any(), eq(false));
+        assertFalse(field.capturesInput());
+    }
+
+    @Test
+    void textFieldShowsTextBeingComposedOnlyWhileFocused() {
+        FlatTextFieldWidget field = new FlatTextFieldWidget(stubFont(), 10, 10, 120, 16, Component.literal("Test"));
+        PreeditEvent composing = new PreeditEvent("ni", 2, List.of("ni"), 0);
+        assertFalse(field.preeditUpdated(composing));
+
+        field.onClick(leftClick(20, 15), false);
+        assertTrue(field.preeditUpdated(composing));
+        assertTrue(field.preeditUpdated(null), "composition finished");
+    }
+
+    @Test
     void colorWidgetHandlesHexTypingPasteResetAndSwatchPicker() {
         Font font = stubFont();
         List<Integer> changes = new ArrayList<>();
@@ -195,6 +226,7 @@ class FlatWidgetsTest {
         // Clicking hex box focuses and selects all so typing replaces cleanly
         color.onClick(leftClick(105, 15), false);
         assertTrue(color.isEditing());
+        assertTrue(color.capturesInput());
         for (char c : "55ff55".toCharArray()) {
             assertTrue(color.charTyped(new CharacterEvent(c)));
         }
@@ -206,6 +238,7 @@ class FlatWidgetsTest {
         assertEquals("55FF5", color.getEditBuffer());
         assertTrue(color.keyPressed(key(InputConstants.KEY_ESCAPE)));
         assertFalse(color.isEditing());
+        assertFalse(color.capturesInput());
         assertEquals(0x55FF55, color.getRgb());
         assertEquals("55FF55", color.getEditBuffer());
 
