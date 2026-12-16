@@ -75,7 +75,7 @@ final class EmojiDownloader {
     private record EmojiList(Map<String, String> emojis, String hash) {
     }
 
-    private record Downloads(Map<String, String> currentUrls, Set<String> readyEmojis, boolean anyNewImage) {
+    record Downloads(Map<String, String> currentUrls, Set<String> readyEmojis, boolean anyNewImage) {
     }
 
     EmojiDownloader(Path packDir) {
@@ -188,7 +188,7 @@ final class EmojiDownloader {
     }
 
     /** Downloads the images that are missing, changed or malformed, eight at a time. */
-    private Downloads downloadChanged(Map<String, String> allEmojis, Map<String, String> cachedUrls, Path texturesDir) {
+    Downloads downloadChanged(Map<String, String> allEmojis, Map<String, String> cachedUrls, Path texturesDir) {
         Map<String, String> currentUrls = new ConcurrentHashMap<>();
         List<Map.Entry<String, String>> entries = new ArrayList<>(allEmojis.entrySet());
         Set<String> downloadedEmojis = ConcurrentHashMap.newKeySet();
@@ -248,23 +248,20 @@ final class EmojiDownloader {
                             } catch (IOException downloadEx) {
                                 // Offline fallback: if image exists on disk but was non-square, normalize it locally
                                 if (existingImg != null && (existingImg.getWidth() != 32 || existingImg.getHeight() % 32 != 0)) {
-                                    BufferedImage normalized = AnimatedImageDecoder.scaleToTarget(existingImg, 32);
-                                    Path temp = imagePath.resolveSibling(imagePath.getFileName().toString() + "." + UUID.randomUUID().toString().substring(0, 8) + ".tmp");
-                                    try {
-                                        ImageIO.write(normalized, "png", temp.toFile());
-                                        Files.move(temp, imagePath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                                        anyNewImage.set(true);
-                                        currentUrls.put(emojiName, imageUrl);
-                                    } finally {
-                                        try {
-                                            Files.deleteIfExists(temp);
-                                        } catch (Exception ignored) {
-                                        }
-                                    }
+                                    BufferedImage normalized = AnimatedImageDecoder.sanitizeShaderAlpha(
+                                            AnimatedImageDecoder.scaleToTarget(existingImg, 32));
+                                    writeImageAtomically(normalized, imagePath);
+                                    anyNewImage.set(true);
+                                    currentUrls.put(emojiName, imageUrl);
                                 } else if (!urlChanged && existingImg != null && existingImg.getWidth() == 32
                                         && existingImg.getHeight() % 32 == 0 && cachedAnim != null
                                         && existingImg.getHeight() == cachedAnim.frameCount() * 32) {
                                     // Keep using valid previously-capped sprite sheet while offline; retry upgrade when online
+                                    BufferedImage sanitized = AnimatedImageDecoder.sanitizeShaderAlpha(existingImg);
+                                    if (sanitized != existingImg) {
+                                        writeImageAtomically(sanitized, imagePath);
+                                        anyNewImage.set(true);
+                                    }
                                     currentUrls.put(emojiName, imageUrl);
                                 } else {
                                     throw downloadEx;
@@ -272,26 +269,29 @@ final class EmojiDownloader {
                             }
                         } else {
                             currentUrls.put(emojiName, imageUrl);
-                            if (existingImg != null && existingImg.getHeight() > existingImg.getWidth()) {
-                                int frameCount = existingImg.getHeight() / existingImg.getWidth();
-                                if (!animationCache.containsKey(emojiName)) {
-                                    int[] delays = new int[frameCount];
-                                    Arrays.fill(delays, 100);
-                                    animationCache.put(emojiName, new AnimationCacheEntry(frameCount, delays));
-                                    anyNewImage.set(true);
-                                }
-                                if (AnimatedImageDecoder.normalizeFrameAdvances(existingImg, frameCount)) {
-                                    Path temp = imagePath.resolveSibling(imagePath.getFileName().toString() + "." + UUID.randomUUID().toString().substring(0, 8) + ".tmp");
-                                    try {
-                                        ImageIO.write(existingImg, "png", temp.toFile());
-                                        Files.move(temp, imagePath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                            if (existingImg != null) {
+                                BufferedImage updatedImg = existingImg;
+                                boolean imageModified = false;
+                                if (updatedImg.getHeight() > updatedImg.getWidth()) {
+                                    int frameCount = updatedImg.getHeight() / updatedImg.getWidth();
+                                    if (!animationCache.containsKey(emojiName)) {
+                                        int[] delays = new int[frameCount];
+                                        Arrays.fill(delays, 100);
+                                        animationCache.put(emojiName, new AnimationCacheEntry(frameCount, delays));
                                         anyNewImage.set(true);
-                                    } finally {
-                                        try {
-                                            Files.deleteIfExists(temp);
-                                        } catch (Exception ignored) {
-                                        }
                                     }
+                                    if (AnimatedImageDecoder.normalizeFrameAdvances(updatedImg, frameCount)) {
+                                        imageModified = true;
+                                    }
+                                }
+                                BufferedImage sanitized = AnimatedImageDecoder.sanitizeShaderAlpha(updatedImg);
+                                if (sanitized != updatedImg) {
+                                    updatedImg = sanitized;
+                                    imageModified = true;
+                                }
+                                if (imageModified) {
+                                    writeImageAtomically(updatedImg, imagePath);
+                                    anyNewImage.set(true);
                                 }
                             }
                         }
@@ -379,6 +379,20 @@ final class EmojiDownloader {
         }
     }
 
+    private static void writeImageAtomically(BufferedImage image, Path destination) throws IOException {
+        Path temp = destination.resolveSibling(
+                destination.getFileName().toString() + "." + UUID.randomUUID().toString().substring(0, 8) + ".tmp");
+        try {
+            ImageIO.write(image, "png", temp.toFile());
+            Files.move(temp, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            try {
+                Files.deleteIfExists(temp);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     private AnimationCacheEntry processAndSaveEmojiImage(String imageUrl, Path destination) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(imageUrl))
@@ -394,33 +408,20 @@ final class EmojiDownloader {
             bytes = in.readAllBytes();
         }
         Files.createDirectories(destination.getParent());
-        Path tempPath = destination.resolveSibling(destination.getFileName().toString() + "." + UUID.randomUUID().toString().substring(0, 8) + ".tmp");
+        AnimatedImageDecoder.DecodedAnimation decoded = AnimatedImageDecoder.decodeAnimation(bytes);
+        List<AnimationFrame> frames = decoded.frames();
+        if (frames.isEmpty()) {
+            throw new IOException("Failed to decode image data for " + imageUrl);
+        }
 
-        try {
-            AnimatedImageDecoder.DecodedAnimation decoded = AnimatedImageDecoder.decodeAnimation(bytes);
-            List<AnimationFrame> frames = decoded.frames();
-            if (frames.isEmpty()) {
-                throw new IOException("Failed to decode image data for " + imageUrl);
-            }
-
-            AnimationCacheEntry result;
-            if (frames.size() > 1) {
-                BufferedImage sheet = AnimatedImageDecoder.stitchVertically(frames);
-                ImageIO.write(sheet, "png", tempPath.toFile());
-                int[] delays = frames.stream().mapToInt(AnimationFrame::delayMs).toArray();
-                result = new AnimationCacheEntry(frames.size(), delays, decoded.sourceFrameCount());
-            } else {
-                ImageIO.write(frames.get(0).image(), "png", tempPath.toFile());
-                result = null;
-            }
-
-            Files.move(tempPath, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            return result;
-        } finally {
-            try {
-                Files.deleteIfExists(tempPath);
-            } catch (Exception ignored) {
-            }
+        if (frames.size() > 1) {
+            BufferedImage sheet = AnimatedImageDecoder.stitchVertically(frames);
+            writeImageAtomically(sheet, destination);
+            int[] delays = frames.stream().mapToInt(AnimationFrame::delayMs).toArray();
+            return new AnimationCacheEntry(frames.size(), delays, decoded.sourceFrameCount());
+        } else {
+            writeImageAtomically(frames.get(0).image(), destination);
+            return null;
         }
     }
 }

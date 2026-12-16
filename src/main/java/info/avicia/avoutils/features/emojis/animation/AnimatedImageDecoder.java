@@ -54,13 +54,47 @@ public final class AnimatedImageDecoder {
         // Apply frame limit downsampling if necessary
         List<AnimationFrame> cappedFrames = capFrames(rawFrames, MAX_FRAMES);
 
-        // Resize frames to target size (32x32) if needed
+        // Resize frames to target size (32x32) if needed and sanitize Wynncraft shader sentinel alphas
         List<AnimationFrame> scaledFrames = new ArrayList<>(cappedFrames.size());
         for (AnimationFrame frame : cappedFrames) {
-            scaledFrames.add(new AnimationFrame(scaleToTarget(frame.image(), TARGET_SIZE), frame.delayMs()));
+            BufferedImage scaled = scaleToTarget(frame.image(), TARGET_SIZE);
+            scaledFrames.add(new AnimationFrame(sanitizeShaderAlpha(scaled), frame.delayMs()));
         }
 
         return new DecodedAnimation(scaledFrames, sourceFrameCount);
+    }
+
+    /**
+     * Nudges pixel alpha values reserved as sentinel markers by Wynncraft's text shaders up to
+     * {@code 255}: {@code 253} triggers fullscreen transition corner-snapping in
+     * {@code transition.glsl}, and {@code 254} discards glyph drop shadows in {@code text.glsl}.
+     *
+     * @return the original {@code image} reference if no pixels needed adjustment, or a sanitized
+     *         {@code TYPE_INT_ARGB} copy if any pixel had alpha {@code 253} or {@code 254}
+     */
+    public static BufferedImage sanitizeShaderAlpha(BufferedImage image) {
+        if (image == null || !image.getColorModel().hasAlpha()) {
+            return image;
+        }
+
+        int width = image.getWidth();
+        int height = image.getHeight();
+        int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
+        boolean modified = false;
+        for (int i = 0; i < pixels.length; i++) {
+            int alpha = (pixels[i] >>> 24) & 0xFF;
+            if (alpha == 253 || alpha == 254) {
+                pixels[i] = (pixels[i] & 0x00FFFFFF) | 0xFF000000;
+                modified = true;
+            }
+        }
+        if (!modified) {
+            return image;
+        }
+
+        BufferedImage sanitized = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        sanitized.setRGB(0, 0, width, height, pixels, 0, width);
+        return sanitized;
     }
 
     /**

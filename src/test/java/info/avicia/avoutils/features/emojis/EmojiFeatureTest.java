@@ -13,6 +13,8 @@ import net.minecraft.SharedConstants;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -257,5 +259,48 @@ class EmojiFeatureTest {
         assertTrue(EmojiDownloader.isAnimationCacheStale(agajam, 240));
         assertTrue(EmojiDownloader.isAnimationCacheStale(agajam, 120));
         assertFalse(EmojiDownloader.isAnimationCacheStale(null, 180));
+    }
+
+    @Test
+    void downloadChangedRepairsCachedStaticAndAnimatedShaderSentinelPixelsLocally() throws IOException {
+        Path texturesDir = tempDir.resolve("assets/avoutils/textures/font");
+        Files.createDirectories(texturesDir);
+
+        // Pre-seed cached static :huh: with alpha=253 at bottom-right corner (31, 31)
+        BufferedImage huh = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        huh.setRGB(31, 31, 0xFD779EBB);
+        Path huhPath = texturesDir.resolve("huh.png");
+        ImageIO.write(huh, "png", huhPath.toFile());
+
+        // Pre-seed cached 2-frame animated sheet with alpha=253 on frame 1's corner
+        BufferedImage anim = new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB);
+        anim.setRGB(31, 0, 0xFFFF0000);
+        anim.setRGB(31, 63, 0xFD112233);
+        Path animPath = texturesDir.resolve("spin.png");
+        ImageIO.write(anim, "png", animPath.toFile());
+
+        EmojiDownloader downloader = new EmojiDownloader(tempDir);
+        downloader.animationCache().put("spin", new AnimationCacheEntry(2, new int[]{100, 100}, 2));
+
+        Map<String, String> urls = Map.of(
+                "huh", "https://example.invalid/huh.png?size=32",
+                "spin", "https://example.invalid/spin.gif?size=32"
+        );
+
+        // First run repairs both cached PNGs in place without touching the network
+        EmojiDownloader.Downloads first = downloader.downloadChanged(urls, urls, texturesDir);
+        assertTrue(first.anyNewImage());
+        assertEquals(Set.of("huh", "spin"), first.readyEmojis());
+
+        BufferedImage repairedHuh = ImageIO.read(huhPath.toFile());
+        assertEquals(0xFF779EBB, repairedHuh.getRGB(31, 31));
+
+        BufferedImage repairedAnim = ImageIO.read(animPath.toFile());
+        assertEquals(0xFF112233, repairedAnim.getRGB(31, 63));
+
+        // Second run is a no-op (no unnecessary rewrites or resource pack reloads)
+        EmojiDownloader.Downloads second = downloader.downloadChanged(urls, urls, texturesDir);
+        assertFalse(second.anyNewImage());
+        assertEquals(Set.of("huh", "spin"), second.readyEmojis());
     }
 }

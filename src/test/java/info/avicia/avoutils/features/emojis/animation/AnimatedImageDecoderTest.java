@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.awt.image.IndexColorModel;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -181,5 +182,65 @@ class AnimatedImageDecoderTest {
         assertTrue(AnimatedImageDecoder.capFrames(null, 10).isEmpty());
         assertTrue(AnimatedImageDecoder.capFrames(List.of(), 10).isEmpty());
         assertTrue(AnimatedImageDecoder.capFrames(variable, 0).isEmpty());
+    }
+
+    @Test
+    void sanitizeShaderAlphaNudges253And254To255AndPreservesOtherAlphas() {
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        img.setRGB(0, 0, 0x00112233);    // alpha 0 -> unchanged
+        img.setRGB(1, 0, 0x01000000);    // alpha 1 (advance anchor) -> unchanged
+        img.setRGB(2, 0, 0x80445566);    // alpha 128 -> unchanged
+        img.setRGB(3, 0, 0xFC778899);    // alpha 252 -> unchanged
+        img.setRGB(31, 31, 0xFD779EBB);  // alpha 253 (like :huh:) -> alpha 255, same RGB
+        img.setRGB(31, 0, 0xFEA35B69);   // alpha 254 (disableShadow) -> alpha 255, same RGB
+        img.setRGB(4, 0, 0xFFABCDEF);    // alpha 255 -> unchanged
+
+        BufferedImage sanitized = AnimatedImageDecoder.sanitizeShaderAlpha(img);
+        assertNotSame(img, sanitized);
+        assertEquals(0x00000000, sanitized.getRGB(0, 0) & 0xFF000000);
+        assertEquals(0x01000000, sanitized.getRGB(1, 0));
+        assertEquals(0x80445566, sanitized.getRGB(2, 0));
+        assertEquals(0xFC778899, sanitized.getRGB(3, 0));
+        assertEquals(0xFF779EBB, sanitized.getRGB(31, 31));
+        assertEquals(0xFFA35B69, sanitized.getRGB(31, 0));
+        assertEquals(0xFFABCDEF, sanitized.getRGB(4, 0));
+
+        // Second pass finds nothing to change and returns the same instance
+        assertSame(sanitized, AnimatedImageDecoder.sanitizeShaderAlpha(sanitized));
+    }
+
+    @Test
+    void sanitizeShaderAlphaHandlesNullOpaqueAndIndexedImages() {
+        assertNull(AnimatedImageDecoder.sanitizeShaderAlpha(null));
+
+        BufferedImage opaque = new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB);
+        assertSame(opaque, AnimatedImageDecoder.sanitizeShaderAlpha(opaque));
+
+        // Indexed PNG whose palette only has alpha 253 (no alpha 255 entry for that color)
+        byte[] r = {0, (byte) 119};
+        byte[] g = {0, (byte) 158};
+        byte[] b = {0, (byte) 187};
+        byte[] a = {0, (byte) 253};
+        IndexColorModel icm = new IndexColorModel(8, 2, r, g, b, a);
+        BufferedImage indexed = new BufferedImage(32, 32, BufferedImage.TYPE_BYTE_INDEXED, icm);
+        indexed.getRaster().setSample(31, 31, 0, 1);
+
+        BufferedImage sanitized = AnimatedImageDecoder.sanitizeShaderAlpha(indexed);
+        assertNotSame(indexed, sanitized);
+        assertEquals(0xFF779EBB, sanitized.getRGB(31, 31));
+    }
+
+    @Test
+    void decodeSanitizesSentinelAlphaPixelsInStaticPng() throws Exception {
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        img.setRGB(31, 31, 0xFD779EBB); // exact :huh: corner pixel (a=253)
+        img.setRGB(10, 10, 0xFE123456); // a=254
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", baos);
+
+        List<AnimationFrame> frames = AnimatedImageDecoder.decode(baos.toByteArray());
+        assertEquals(1, frames.size());
+        assertEquals(0xFF779EBB, frames.get(0).image().getRGB(31, 31));
+        assertEquals(0xFF123456, frames.get(0).image().getRGB(10, 10));
     }
 }
