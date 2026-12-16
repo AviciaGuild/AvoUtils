@@ -160,10 +160,13 @@ final class EmojiPackWriter {
     }
 
     /*
-     * Sanitizes an emoji name for use as a resource-pack file name
+     * Sanitizes an emoji name for use as a resource-pack file name.
+     * Maps Discord's duplicate-disambiguation tilde (~) to '-' (disallowed in Discord emoji names)
+     * so disambiguated names like "huh~1" never collide on disk with names like "huh_1".
      */
     static String safeNameFor(String name) {
-        return SAFE_NAME_PATTERN.matcher(name).replaceAll("_").toLowerCase(Locale.ROOT);
+        String normalized = name.replace('~', '-');
+        return SAFE_NAME_PATTERN.matcher(normalized).replaceAll("_").toLowerCase(Locale.ROOT);
     }
 
     // ── Pack format resolution ───────────────────────────────────────────

@@ -142,4 +142,29 @@ class EmojiAutocompleteTest {
         List<String> matches = EmojiAutocomplete.matchShortcodes(custom, standard, prefixInfo.prefix());
         assertEquals(List.of(":aga:", ":agabounce:", ":agree:"), matches);
     }
+
+    @Test
+    void autocompleteSupportsDisambiguatedTildeShortcodes() {
+        Set<String> custom = Set.of(":huh:", ":huh~1:", ":huh~2:");
+
+        EmojiAutocomplete.AutocompletePrefix tildePrefix = EmojiAutocomplete.findAutocompletePrefix("wait :huh~");
+        assertNotNull(tildePrefix);
+        assertEquals(5, tildePrefix.startIndex());
+        assertEquals(":huh~", tildePrefix.prefix());
+        assertEquals(List.of(":huh~1:", ":huh~2:"), EmojiAutocomplete.matchShortcodes(custom, Set.of(), tildePrefix.prefix()));
+
+        EmojiAutocomplete.AutocompletePrefix fullNumber = EmojiAutocomplete.findAutocompletePrefix(":huh~1");
+        assertNotNull(fullNumber);
+        assertEquals(":huh~1", fullNumber.prefix());
+        assertEquals(List.of(":huh~1:"), EmojiAutocomplete.matchShortcodes(custom, Set.of(), fullNumber.prefix()));
+
+        // Closed disambiguated shortcode does not re-open autocomplete
+        assertNull(EmojiAutocomplete.findAutocompletePrefix(":huh~1:"));
+
+        // Typing another shortcode immediately after works
+        EmojiAutocomplete.AutocompletePrefix adjacent = EmojiAutocomplete.findAutocompletePrefix(":huh~1::huh");
+        assertNotNull(adjacent);
+        assertEquals(7, adjacent.startIndex());
+        assertEquals(":huh", adjacent.prefix());
+    }
 }

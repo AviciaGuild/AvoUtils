@@ -49,6 +49,13 @@ class EmojiFeatureTest {
     }
 
     @Test
+    void safeNameForMapsDisambiguatedTildeDistinctFromUnderscore() {
+        assertEquals("huh-1", EmojiPackWriter.safeNameFor("huh~1"));
+        assertEquals("huh_1", EmojiPackWriter.safeNameFor("huh_1"));
+        assertEquals("avohmm-2", EmojiPackWriter.safeNameFor("avoHMM~2"));
+    }
+
+    @Test
     void currentPackFormatMatchesTheGamesVersionFile() throws IOException {
         // What the client does at startup; reads version.json from the Minecraft jar
         SharedConstants.tryDetectVersion();

@@ -17,7 +17,7 @@ public final class EmojiAutocomplete {
         return (c >= 'a' && c <= 'z')
                 || (c >= 'A' && c <= 'Z')
                 || (c >= '0' && c <= '9')
-                || c == '_' || c == '+' || c == '-';
+                || c == '_' || c == '+' || c == '-' || c == '~';
     }
 
     static boolean isAllowedBeforeShortcodeColon(char c) {

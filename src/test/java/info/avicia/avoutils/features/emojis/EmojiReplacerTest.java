@@ -102,5 +102,32 @@ class EmojiReplacerTest {
         assertNotNull(replacedAfterUnknown);
         assertEquals(":unknown:" + pua, replacedAfterUnknown.getString());
     }
+
+    @Test
+    void replaceSubstitutesDisambiguatedTildeShortcodesAndPreservesHoverName() {
+        EmojiTrie trie = new EmojiTrie();
+        String puaBase = Character.toString(EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT);
+        String puaDup = Character.toString(EmojiFeature.CUSTOM_EMOJI_BASE_CODEPOINT + 1);
+        trie.insert(":huh:", puaBase);
+        trie.insert(":huh~1:", puaDup);
+
+        Component text = Component.literal("wait :huh: and :huh~1:!");
+        Component replaced = EmojiReplacer.replace(text, trie);
+
+        assertNotNull(replaced);
+        assertEquals("wait " + puaBase + " and " + puaDup + "!", replaced.getString());
+
+        List<String> hoverNames = new ArrayList<>();
+        replaced.visitUnbounded((style, str) -> {
+            if (style.getHoverEvent() != null) {
+                EmojiTooltipHelper.EmojiHoverData data = EmojiTooltipHelper.parseEmojiHover(style.getHoverEvent());
+                if (data != null) {
+                    hoverNames.add(data.emojiName());
+                }
+            }
+            return Optional.empty();
+        }, Style.EMPTY);
+        assertEquals(List.of("huh", "huh~1"), hoverNames);
+    }
 }
 
