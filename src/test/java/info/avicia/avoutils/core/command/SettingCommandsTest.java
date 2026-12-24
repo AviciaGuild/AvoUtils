@@ -60,7 +60,7 @@ class SettingCommandsTest {
              MockedStatic<AvoAuthService> auth = mockStatic(AvoAuthService.class)) {
             AvoAuthService authService = mock(AvoAuthService.class);
             auth.when(AvoAuthService::getInstance).thenReturn(authService);
-            doCallRealMethod().when(authService).runIfGuildMember(any(), any());
+            doCallRealMethod().when(authService).runIfGuildMember(any(), any(), any());
             config.chatBridgeEnabled = false;
             config.guildStorageNotifsEnabled = false;
 

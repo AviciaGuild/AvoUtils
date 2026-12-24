@@ -37,7 +37,8 @@ public class ModConfig {
     public boolean updateRemindersEnabled = true;
 
     /**
-     * Load config from disk, or create a default one if it doesn't exist
+     * Load config from disk, or create a default one if it doesn't exist. A file that can't be read is
+     * kept next to it as {@code avoutils.json.broken}.
      */
     public static ModConfig load() {
         return load(FabricLoader.getInstance().getConfigDir().resolve(CONFIG_FILE));
@@ -54,12 +55,29 @@ public class ModConfig {
                 }
             } catch (Exception e) {
                 AvoUtilsMod.LOGGER.error("[AvoUtils] Failed to load config, using defaults.", e);
+                if (!keepUnreadableFile(configPath)) {
+                    // The settings in it would be lost if the defaults were saved over it
+                    return new ModConfig();
+                }
             }
         }
         // Create default config
         ModConfig config = new ModConfig();
         config.save(configPath);
         return config;
+    }
+
+    /** Copies a config file that can't be read, so that its settings can still be looked up. */
+    private static boolean keepUnreadableFile(Path configPath) {
+        Path copy = configPath.resolveSibling(configPath.getFileName() + ".broken");
+        try {
+            Files.copy(configPath, copy, StandardCopyOption.REPLACE_EXISTING);
+            AvoUtilsMod.LOGGER.warn("[AvoUtils] The config file that couldn't be read is kept as {}.", copy);
+            return true;
+        } catch (IOException e) {
+            AvoUtilsMod.LOGGER.error("[AvoUtils] Couldn't keep a copy of the config file, so it stays as it is.", e);
+            return false;
+        }
     }
 
     /**

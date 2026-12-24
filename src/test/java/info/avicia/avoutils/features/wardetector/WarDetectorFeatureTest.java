@@ -117,7 +117,8 @@ class WarDetectorFeatureTest {
     @Test
     void onSystemChatDispatchesStructuredWarPayloadWhenActiveWarCompletes() {
         withMockedServices(true, true, manager -> {
-            WarDetector detector = new WarDetector(() -> false, () -> List.of("LocalUser", "The_PixelChicken"), () -> "LocalUser");
+            WarDetector detector = new WarDetector(
+                    () -> null, () -> false, () -> List.of("LocalUser", "The_PixelChicken"), () -> "LocalUser");
             WarDetector.TowerState start = new WarDetector.TowerState(200_000L, 50.0, 1_000, 1_500, 2.0, 1_000L);
             WarDetector.TowerState end = new WarDetector.TowerState(0L, 50.0, 1_000, 1_500, 2.0, 11_000L);
             detector.updateState(1_000L, new WarDetector.BattleSnapshot("Detlas", start, end));
@@ -149,7 +150,7 @@ class WarDetectorFeatureTest {
 
     @Test
     void onServerScopeChangedResetsWarDetectorWhenLeavingMain() {
-        WarDetector detector = new WarDetector(() -> false, () -> List.of("LocalUser"), () -> "LocalUser");
+        WarDetector detector = new WarDetector(() -> null, () -> false, () -> List.of("LocalUser"), () -> "LocalUser");
         WarDetector.TowerState state = new WarDetector.TowerState(100_000L, 0.0, 500, 800, 1.5, 1_000L);
         detector.updateState(1_000L, new WarDetector.BattleSnapshot("Detlas", state, state));
         WarDetectorFeature feature = new WarDetectorFeature(detector);

@@ -1,5 +1,6 @@
 package info.avicia.avoutils.features.wardetector;
 
+import info.avicia.avoutils.testutil.LogCapture;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class WarDetectorMembershipTest {
 
     private static WarDetector newTestDetector(AtomicReference<List<String>> nearbyPlayers) {
-        return new WarDetector(() -> false, nearbyPlayers::get, () -> "LocalUser");
+        return new WarDetector(() -> null, () -> false, nearbyPlayers::get, () -> "LocalUser");
     }
 
     private static WarDetector.TowerState towerState(long timestamp, long health, double defense) {
@@ -48,6 +49,33 @@ class WarDetectorMembershipTest {
         assertTrue(detector.getActiveWarrers().isEmpty());
         assertFalse(detector.isSubmissionSent());
         assertFalse(detector.isTrackingWar());
+    }
+
+    @Test
+    void aFailingReadFromWynntilsIsLoggedOnceAndTheNextTicksGoOn() {
+        AtomicBoolean wynntilsChanged = new AtomicBoolean(true);
+        WarDetector.TowerState state = towerState(1_000L, 100_000L, 0.0);
+        WarDetector detector = new WarDetector(
+                () -> {
+                    if (wynntilsChanged.get()) {
+                        throw new NoSuchMethodError("getWarBattleInfo");
+                    }
+                    return new WarDetector.BattleSnapshot("Detlas", state, state);
+                },
+                () -> false,
+                () -> List.of("LocalUser"),
+                () -> "LocalUser");
+
+        try (LogCapture log = new LogCapture()) {
+            detector.tick();
+            detector.tick();
+            assertEquals(1, log.messages().size(), log.messages().toString());
+        }
+        assertFalse(detector.isTrackingWar());
+
+        wynntilsChanged.set(false);
+        detector.tick();
+        assertTrue(detector.isTrackingWar());
     }
 
     @Test
@@ -134,6 +162,7 @@ class WarDetectorMembershipTest {
         AtomicBoolean sampledOnMainWorld = new AtomicBoolean(false);
         AtomicReference<List<String>> nearby = new AtomicReference<>(List.of("LocalUser", "WarTeammate"));
         WarDetector detector = new WarDetector(
+                () -> null,
                 () -> false,
                 () -> {
                     sampledOnMainWorld.set(true);
@@ -166,7 +195,7 @@ class WarDetectorMembershipTest {
     void outcomeTimeOnlyMergesNearbyPlayersWhileTowerBarIsStillActive() {
         AtomicBoolean towerBarActive = new AtomicBoolean(false);
         AtomicReference<List<String>> nearby = new AtomicReference<>(List.of("LocalUser", "WarMate"));
-        WarDetector detector = new WarDetector(towerBarActive::get, nearby::get, () -> "LocalUser");
+        WarDetector detector = new WarDetector(() -> null, towerBarActive::get, nearby::get, () -> "LocalUser");
 
         WarDetector.TowerState start = towerState(1_000L, 100_000L, 0.0);
         WarDetector.TowerState end = towerState(6_000L, 0L, 0.0);

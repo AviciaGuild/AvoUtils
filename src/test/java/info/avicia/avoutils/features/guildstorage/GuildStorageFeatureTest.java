@@ -1,23 +1,36 @@
 package info.avicia.avoutils.features.guildstorage;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import info.avicia.avoutils.core.auth.AvoAuthService;
 import info.avicia.avoutils.core.config.ModConfig;
 import info.avicia.avoutils.core.websocket.AvoWebSocketManager;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy;
+import info.avicia.avoutils.features.guildstorage.GuildStorageFeature.StorageSnapshot;
+import info.avicia.avoutils.testutil.ItemFixtures;
 import info.avicia.avoutils.testutil.TestReflection;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.inventory.Slot;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GuildStorageFeatureTest {
@@ -48,15 +61,15 @@ class GuildStorageFeatureTest {
     void onServerScopeChangedResetsStateWhenNotMain() {
         GuildStorageFeature notifier = seededNotifier();
         notifier.onServerScopeChanged(WynncraftServerPolicy.Scope.BETA);
-        assertEquals(-1L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
+        assertNull(total(notifier));
 
         notifier = seededNotifier();
         notifier.onServerScopeChanged(WynncraftServerPolicy.Scope.BLOCKED);
-        assertEquals(-1L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
+        assertNull(total(notifier));
 
         notifier = seededNotifier();
         notifier.onServerScopeChanged(WynncraftServerPolicy.Scope.MAIN);
-        assertEquals(10L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
+        assertEquals(10L, total(notifier).emeraldCurrent());
     }
 
     @Test
@@ -100,8 +113,8 @@ class GuildStorageFeatureTest {
             GuildStorageFeature notifier = seededNotifier();
             notifier.onRaidDelta(10, 5);
 
-            assertEquals(20L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
-            assertEquals(25L, (Long) TestReflection.get(notifier, "aspectCurrent"));
+            assertEquals(20L, total(notifier).emeraldCurrent());
+            assertEquals(25L, total(notifier).aspectCurrent());
         });
     }
 
@@ -111,32 +124,8 @@ class GuildStorageFeatureTest {
             GuildStorageFeature notifier = seededNotifier();
             notifier.onRewardDelta(-200, -200);
 
-            assertEquals(0L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
-            assertEquals(0L, (Long) TestReflection.get(notifier, "aspectCurrent"));
-        });
-    }
-
-    @Test
-    void resetClearsAllTrackedState() {
-        GuildStorageFeature notifier = seededNotifier();
-        notifier.reset();
-
-        assertEquals(-1L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
-        assertEquals(-1L, (Long) TestReflection.get(notifier, "emeraldMax"));
-        assertEquals(-1L, (Long) TestReflection.get(notifier, "aspectCurrent"));
-        assertEquals(-1L, (Long) TestReflection.get(notifier, "aspectMax"));
-        assertEquals(Boolean.FALSE, TestReflection.get(notifier, "emeraldNotified"));
-        assertEquals(Boolean.FALSE, TestReflection.get(notifier, "aspectNotified"));
-    }
-
-    @Test
-    void applyRemoteSnapshotUpdatesStateWhenNotLocallyAuthoritative() {
-        withMockedAuth(true, authService -> {
-            GuildStorageFeature notifier = seededNotifier();
-            invokeApplyRemoteSnapshot(notifier, 55L, 100L, 44L, 100L);
-
-            assertEquals(55L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
-            assertEquals(44L, (Long) TestReflection.get(notifier, "aspectCurrent"));
+            assertEquals(0L, total(notifier).emeraldCurrent());
+            assertEquals(0L, total(notifier).aspectCurrent());
         });
     }
 
@@ -190,24 +179,89 @@ class GuildStorageFeatureTest {
             notifier.onSystemChat(info.avicia.avoutils.testutil.TextFixtures.coloredText(
                     "Steve finished NOL and claimed 5x Emeralds, 3x Aspects and +100000m Guild Experience",
                     0x55FFFF));
-            assertEquals(15L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
-            assertEquals(23L, (Long) TestReflection.get(notifier, "aspectCurrent"));
+            assertEquals(15L, total(notifier).emeraldCurrent());
+            assertEquals(23L, total(notifier).aspectCurrent());
 
             notifier.onSystemChat(info.avicia.avoutils.testutil.TextFixtures.coloredText(
                     "Steve rewarded 4 Emeralds to Alex", 0x55FFFF));
-            assertEquals(11L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
+            assertEquals(11L, total(notifier).emeraldCurrent());
 
             notifier.onSystemChat(info.avicia.avoutils.testutil.TextFixtures.coloredText(
                     "Steve rewarded a Guild Tome to Alex", 0x55FFFF));
-            assertEquals(11L, (Long) TestReflection.get(notifier, "emeraldCurrent"));
-            assertEquals(23L, (Long) TestReflection.get(notifier, "aspectCurrent"));
+            assertEquals(11L, total(notifier).emeraldCurrent());
+            assertEquals(23L, total(notifier).aspectCurrent());
         });
     }
 
-    private static void invokeApplyRemoteSnapshot(GuildStorageFeature notifier,
-                                                  long emCur, long emMax, long asCur, long asMax) {
-        TestReflection.invoke(notifier, "applyRemoteSnapshot", 
-                new Class[]{long.class, long.class, long.class, long.class}, emCur, emMax, asCur, asMax);
+    @Test
+    void storageThatIsAlreadyFullAlertsOncePerGameSession() {
+        withMockedAuth(true, authService -> {
+            RecordingNotifier notifier = new RecordingNotifier();
+            TestReflection.set(notifier, "config", new ModConfig());
+            StorageSnapshot almostFull = new StorageSnapshot(4_990, 5_000, 10, 100);
+
+            notifier.onRemoteSnapshot(almostFull);
+            assertEquals(1, notifier.alerts.size());
+
+            notifier.reset(); // logging in again
+            notifier.onRemoteSnapshot(almostFull);
+            assertEquals(1, notifier.alerts.size());
+
+            notifier.onRewardDelta(-2_000, 0);
+            notifier.onRaidDelta(2_000, 0);
+            assertEquals(2, notifier.alerts.size());
+        });
+    }
+
+    @Test
+    void sharesItsCountOnceTheSocketIsOpen() {
+        withMockedAuth(true, authService -> {
+            AvoWebSocketManager socket = AvoWebSocketManager.getInstance();
+            GuildStorageFeature notifier = seededNotifier();
+
+            notifier.tick();
+            verify(socket, never()).sendEvent(any(), any());
+
+            when(socket.isConnected()).thenReturn(true);
+            notifier.tick();
+            notifier.tick();
+
+            ArgumentCaptor<JsonObject> sent = ArgumentCaptor.forClass(JsonObject.class);
+            verify(socket).sendEvent(eq("guild_storage_snapshot"), sent.capture());
+            assertEquals(JsonParser.parseString(
+                    "{\"emerald_current\":10,\"emerald_max\":100,\"aspect_current\":20,\"aspect_max\":100}"),
+                    sent.getValue());
+        });
+    }
+
+    @Test
+    void aMenuIsOnlyReadWhenTheServerSendsItsItems() {
+        withMockedAuth(true, authService -> {
+            GuildStorageFeature notifier = new GuildStorageFeature();
+            TestReflection.set(notifier, "config", new ModConfig());
+            SimpleContainer items = new SimpleContainer(1);
+            Slot slot = spy(ItemFixtures.slots(items).getFirst());
+
+            items.setItem(0, ItemFixtures.itemWithLore(List.of("Emeralds: 1,000 / 5,000", "Aspects: 10 / 100")));
+            for (int frame = 0; frame < 100; frame++) {
+                notifier.scanMenu(List.of(slot), Component.literal("Avicia: Members"));
+            }
+            assertEquals(new StorageSnapshot(1_000, 5_000, 10, 100), total(notifier));
+            verify(slot, times(1)).hasItem();
+
+            items.setItem(0, ItemFixtures.itemWithLore(List.of("Emeralds: 2,000 / 5,000", "Aspects: 10 / 100")));
+            notifier.scanMenu(List.of(slot), Component.literal("Avicia: Members"));
+            verify(slot, times(2)).hasItem();
+        });
+    }
+
+    @Test
+    void onlyTheGuildsOwnMenusAreRead() {
+        assertTrue(GuildStorageFeature.isGuildMenu(Component.literal("Avicia: Members")));
+        assertTrue(GuildStorageFeature.isGuildMenu(Component.literal("§8avicia: Manage")));
+        assertFalse(GuildStorageFeature.isGuildMenu(Component.literal("Bank (1/21)")));
+        assertFalse(GuildStorageFeature.isGuildMenu(Component.literal("Other Guild: Members")));
+        assertFalse(GuildStorageFeature.isGuildMenu(null));
     }
 
     private static GuildStorageFeature seededNotifier() {
@@ -216,11 +270,12 @@ class GuildStorageFeatureTest {
 
     private static <T extends GuildStorageFeature> T seed(T notifier, ModConfig config) {
         TestReflection.set(notifier, "config", config);
-        TestReflection.set(notifier, "emeraldCurrent", 10L);
-        TestReflection.set(notifier, "emeraldMax", 100L);
-        TestReflection.set(notifier, "aspectCurrent", 20L);
-        TestReflection.set(notifier, "aspectMax", 100L);
+        TestReflection.<StorageCount>get(notifier, "count").readFromMenu(new StorageSnapshot(10, 100, 20, 100), 0);
         return notifier;
+    }
+
+    private static StorageSnapshot total(GuildStorageFeature notifier) {
+        return TestReflection.<StorageCount>get(notifier, "count").total();
     }
 
     private record Alert(String text, boolean withSound) {

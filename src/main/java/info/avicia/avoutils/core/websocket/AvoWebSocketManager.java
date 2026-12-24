@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import info.avicia.avoutils.core.util.ClientVersion;
 import info.avicia.avoutils.core.util.WynnPillUtil;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy;
+import org.java_websocket.framing.CloseFrame;
 import java.net.URI;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -42,9 +44,15 @@ public class AvoWebSocketManager {
     private volatile long lastConnectAttempt = 0;
     private int tickCounter = 0;
     private volatile int consecutiveFailures = 0;
+    /** Changes with every attempt and disconnect, so a client that was given up can't affect the next one. */
+    private final AtomicInteger currentAttempt = new AtomicInteger();
+    private volatile long openedAt = 0;
+    private volatile boolean loggedInAgain = false;
     private static final int TICK_INTERVAL = 20;
     private static final long BASE_RETRY_MS = 5_000;
     private static final long MAX_RETRY_MS = 120_000;
+    /** A connection that lasted this long worked, so the next failure is the first again. */
+    private static final long STABLE_CONNECTION_MS = 60_000;
 
     private AvoWebSocketManager(ModConfig config) {
         this.config = config;
@@ -161,24 +169,26 @@ public class AvoWebSocketManager {
             return;
         }
         lastConnectAttempt = System.currentTimeMillis();
+        int attempt = currentAttempt.incrementAndGet();
 
         AvoUtilsMod.LOGGER.info("[AvoUtils] [WebSocket] Requesting authentication token...");
         AvoAuthService.getInstance().getSessionToken().whenComplete((token, throwable) -> {
             if (throwable != null) {
                 String msg = throwable.getCause() != null ? throwable.getCause().getMessage() : throwable.getMessage();
                 AvoUtilsMod.LOGGER.error("[AvoUtils] [WebSocket] Failed to retrieve session token: {}", msg);
-                isConnecting.set(false);
-                consecutiveFailures++;
+                onClosed(attempt, CloseFrame.NEVER_CONNECTED, false);
                 return;
             }
 
             Minecraft.getInstance().execute(() -> {
-                connectWithToken(token);
+                if (attempt == currentAttempt.get()) {
+                    connectWithToken(token, attempt);
+                }
             });
         });
     }
 
-    private void connectWithToken(String token) {
+    private void connectWithToken(String token, int attempt) {
         try {
             if (client != null) {
                 try {
@@ -198,28 +208,57 @@ public class AvoWebSocketManager {
 
             client = new AvoWebSocketClient(wsUri, headers,
                     this::handleIncomingEvent,
-                    () -> {
-                        isConnecting.set(false);
-                        consecutiveFailures = 0;
-                        AvoUtilsMod.LOGGER.info("[AvoUtils] [WebSocket] Connected successfully.");
-                    },
-                    code -> {
-                        isConnecting.set(false);
-                        if (code == 1000 || code == 1001) {
-                            consecutiveFailures = 0;
-                        } else if (code == AvoWebSocketClient.UNSUPPORTED_VERSION_CLOSE_CODE) {
-                            versionUnsupported = true;
-                            notifyVersionUnsupported();
-                        }
-                        AvoUtilsMod.LOGGER.info("[AvoUtils] [WebSocket] Disconnected (code={}).", code);
-                    }
+                    () -> onOpened(attempt),
+                    (code, sessionRefused) -> onClosed(attempt, code, sessionRefused)
             );
             client.connect();
         } catch (Exception e) {
             AvoUtilsMod.LOGGER.error("[AvoUtils] [WebSocket] Error connecting", e);
-            isConnecting.set(false);
+            onClosed(attempt, CloseFrame.NEVER_CONNECTED, false);
+        }
+    }
+
+    void onOpened(int attempt) {
+        if (attempt != currentAttempt.get()) {
+            return;
+        }
+        openedAt = System.currentTimeMillis();
+        isConnecting.set(false);
+        AvoUtilsMod.LOGGER.info("[AvoUtils] [WebSocket] Connected successfully.");
+    }
+
+    /** The connection ended, or couldn't be made: decides how long to wait before the next attempt. */
+    void onClosed(int attempt, int code, boolean sessionRefused) {
+        if (attempt != currentAttempt.get()) {
+            return;
+        }
+        if (openedAt != 0 && System.currentTimeMillis() - openedAt >= STABLE_CONNECTION_MS) {
+            consecutiveFailures = 0;
+            loggedInAgain = false;
+        }
+        openedAt = 0;
+
+        if (code == AvoWebSocketClient.UNSUPPORTED_VERSION_CLOSE_CODE) {
+            versionUnsupported = true;
+            notifyVersionUnsupported();
+        } else if (code == 1000 || code == 1001) {
+            consecutiveFailures = 0;
+        } else if (sessionRefused && !loggedInAgain) {
+            // Most likely the bot restarted, which ends all sessions: a new login fixes that
+            loggedInAgain = true;
+            consecutiveFailures = 0;
+        } else {
             consecutiveFailures++;
         }
+        AvoUtilsMod.LOGGER.info("[AvoUtils] [WebSocket] No connection (code={}). {}", code, versionUnsupported
+                ? "Not trying again with this version."
+                : "Trying again in about " + secondsToNextAttempt() + " s.");
+        isConnecting.set(false);
+    }
+
+    private long secondsToNextAttempt() {
+        long nextAttempt = lastConnectAttempt + baseBackoffForFailures(consecutiveFailures);
+        return Math.max(1, Math.ceilDiv(nextAttempt - System.currentTimeMillis(), 1_000));
     }
 
     private void handleIncomingEvent(String type, JsonObject json) {
@@ -267,6 +306,7 @@ public class AvoWebSocketManager {
     }
 
     public void disconnect() {
+        currentAttempt.incrementAndGet();
         if (client != null) {
             try {
                 client.close();
@@ -275,8 +315,10 @@ public class AvoWebSocketManager {
             }
             client = null;
         }
-        isConnecting.set(false);
+        openedAt = 0;
+        loggedInAgain = false;
         consecutiveFailures = 0;
+        isConnecting.set(false);
     }
 
     // Builds the gateway WebSocket URI from the HTTP API base URL

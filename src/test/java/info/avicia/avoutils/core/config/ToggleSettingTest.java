@@ -5,13 +5,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
@@ -33,7 +33,7 @@ class ToggleSettingTest {
                 .whenChanged(on -> events.add("hook " + on));
         ModConfig config = new ModConfig();
 
-        setting.change(config, false, () -> events.add("changed"), () -> events.add("denied"));
+        setting.change(config, false, () -> events.add("changed"), events::add);
 
         assertFalse(config.updateRemindersEnabled);
         assertEquals(List.of("hook false", "changed"), events);
@@ -45,7 +45,7 @@ class ToggleSettingTest {
             ModConfig config = new ModConfig();
             config.emojiAutocompleteEnabled = false;
 
-            Settings.EMOJI_AUTOCOMPLETE.change(config, true, null, () -> fail("denied"));
+            Settings.EMOJI_AUTOCOMPLETE.change(config, true, null, Assertions::fail);
 
             assertTrue(config.emojiAutocompleteEnabled);
             verifyNoInteractions(authService);
@@ -59,7 +59,7 @@ class ToggleSettingTest {
                 ModConfig config = new ModConfig();
                 setting.set(config, false);
 
-                setting.change(config, true, null, () -> fail("denied"));
+                setting.change(config, true, null, Assertions::fail);
 
                 assertTrue(setting.get(config), setting.label());
             }
@@ -74,10 +74,10 @@ class ToggleSettingTest {
                 setting.set(config, false);
                 List<String> events = new ArrayList<>();
 
-                setting.change(config, true, () -> events.add("changed"), () -> events.add("denied"));
+                setting.change(config, true, () -> events.add("changed"), events::add);
 
                 assertFalse(setting.get(config), setting.label());
-                assertEquals(List.of("denied"), events);
+                assertEquals(List.of(setting.notMemberMessage()), events);
             }
         });
     }
@@ -89,10 +89,26 @@ class ToggleSettingTest {
             ModConfig config = new ModConfig();
             config.chatBridgeEnabled = false;
 
-            Settings.CHAT_BRIDGE.change(config, true, null, () -> fail("denied"));
+            Settings.CHAT_BRIDGE.change(config, true, null, Assertions::fail);
 
             verify(authService).resolveGuildMembership();
             assertTrue(config.chatBridgeEnabled);
+        });
+    }
+
+    @Test
+    void whenMembershipCantBeCheckedTheSettingStaysOffAndTheReasonIsShown() {
+        withAuth(null, authService -> {
+            when(authService.resolveGuildMembership()).thenReturn(
+                    CompletableFuture.failedFuture(new IllegalStateException("Use /link in Discord first.")));
+            ModConfig config = new ModConfig();
+            config.chatBridgeEnabled = false;
+            List<String> events = new ArrayList<>();
+
+            Settings.CHAT_BRIDGE.change(config, true, () -> events.add("changed"), events::add);
+
+            assertFalse(config.chatBridgeEnabled);
+            assertEquals(List.of("Couldn't check if you're in Avicia: Use /link in Discord first."), events);
         });
     }
 
@@ -102,11 +118,11 @@ class ToggleSettingTest {
             for (ToggleSetting setting : GUILD_ONLY) {
                 ModConfig config = new ModConfig();
 
-                setting.change(config, false, null, () -> fail("denied"));
+                setting.change(config, false, null, Assertions::fail);
 
                 assertFalse(setting.get(config), setting.label());
             }
-            verify(authService, never()).runIfGuildMember(any(), any());
+            verify(authService, never()).runIfGuildMember(any(), any(), any());
         });
     }
 
@@ -117,7 +133,7 @@ class ToggleSettingTest {
         try (MockedStatic<AvoAuthService> auth = mockStatic(AvoAuthService.class)) {
             AvoAuthService authService = mock(AvoAuthService.class);
             auth.when(AvoAuthService::getInstance).thenReturn(authService);
-            doCallRealMethod().when(authService).runIfGuildMember(any(), any());
+            doCallRealMethod().when(authService).runIfGuildMember(any(), any(), any());
             when(authService.isGuildMember()).thenReturn(Boolean.TRUE.equals(member));
             when(authService.getCachedGuildMember()).thenReturn(member);
             body.accept(authService);

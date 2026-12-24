@@ -8,6 +8,7 @@ import info.avicia.avoutils.testutil.TestReflection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 import net.minecraft.server.Services;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -23,14 +24,17 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -89,10 +93,10 @@ class AvoAuthServiceTest {
     }
 
     @Test
-    void resolveGuildMembershipHandlesFailureGracefully() {
+    void resolveGuildMembershipFailsWhenTheLoginDoes() {
         service.invalidateToken();
-        // mc session is null in tests, so fetchSessionTokenAsync fails; resolveGuildMembership catches and returns false
-        assertFalse(service.resolveGuildMembership().join());
+        // mc session is null in tests, so fetchSessionTokenAsync fails
+        assertThrows(CompletionException.class, () -> service.resolveGuildMembership().join());
     }
 
     @Test
@@ -100,7 +104,7 @@ class AvoAuthServiceTest {
         service.setCachedGuildMember(true);
 
         boolean[] flags = new boolean[2];
-        service.runIfGuildMember(() -> flags[0] = true, () -> flags[1] = true);
+        service.runIfGuildMember(() -> flags[0] = true, () -> flags[1] = true, Assertions::fail);
 
         assertTrue(flags[0]);
         assertFalse(flags[1]);
@@ -111,27 +115,20 @@ class AvoAuthServiceTest {
         service.setCachedGuildMember(false);
 
         boolean[] flags = new boolean[2];
-        service.runIfGuildMember(() -> flags[0] = true, () -> flags[1] = true);
+        service.runIfGuildMember(() -> flags[0] = true, () -> flags[1] = true, Assertions::fail);
 
         assertFalse(flags[0]);
         assertTrue(flags[1]);
     }
 
     @Test
-    void runIfGuildMemberResolvesAsyncWhenUncached() {
+    void runIfGuildMemberSaysWhyWhenTheLoginFails() throws Exception {
         service.invalidateToken();
+        CompletableFuture<String> reason = new CompletableFuture<>();
 
-        boolean[] flags = new boolean[2];
-        // In unit test without MC session, resolveGuildMembership fails and returns false -> runs onDenied
-        service.runIfGuildMember(() -> flags[0] = true, () -> flags[1] = true);
+        service.runIfGuildMember(Assertions::fail, Assertions::fail, reason::complete);
 
-        // Allow async completion
-        try {
-            Thread.sleep(100);
-        } catch (InterruptedException ignored) {}
-
-        assertFalse(flags[0]);
-        assertTrue(flags[1]);
+        assertEquals("Not logged into Minecraft.", reason.get(5, TimeUnit.SECONDS));
     }
 
     @Test

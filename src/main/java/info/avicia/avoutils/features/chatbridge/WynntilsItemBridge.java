@@ -45,6 +45,7 @@ import com.wynntils.utils.type.ErrorOr;
 import com.wynntils.utils.type.Pair;
 import com.wynntils.utils.type.RangedValue;
 import info.avicia.avoutils.AvoUtilsMod;
+import info.avicia.avoutils.core.util.WynntilsMod;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -52,7 +53,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.TextColor;
 
 /**
@@ -63,17 +63,9 @@ import net.minecraft.network.chat.TextColor;
  */
 final class WynntilsItemBridge {
 
-    private static final String WYNNTILS_MOD_ID = "wynntils";
+    private static boolean worldCheckFailureLogged;
 
     private WynntilsItemBridge() {
-    }
-
-    static boolean isWynntilsLoaded() {
-        try {
-            return FabricLoader.getInstance() != null && FabricLoader.getInstance().isModLoaded(WYNNTILS_MOD_ID);
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 
     /**
@@ -81,12 +73,17 @@ final class WynntilsItemBridge {
      * required for Wynntils's {@code ChatItemFeature} to decode bridged Discord chat items).
      */
     static boolean isOnWynncraftWorld() {
-        if (!isWynntilsLoaded()) {
+        if (!WynntilsMod.isLoaded()) {
             return false;
         }
         try {
             return Impl.isOnWorld();
         } catch (LinkageError | RuntimeException e) {
+            if (!worldCheckFailureLogged) {
+                worldCheckFailureLogged = true;
+                AvoUtilsMod.LOGGER.warn("[AvoUtils] [ChatBridge] Couldn't ask Wynntils if this is a Wynncraft world,"
+                        + " so items shared from Discord show without their stats. This is only logged once.", e);
+            }
             return false;
         }
     }
@@ -96,7 +93,7 @@ final class WynntilsItemBridge {
      * Returns empty if Wynntils is absent, unsupported, or reports a decoding error.
      */
     static Optional<SharedItemData> decode(String encodedData, String craftedName, String hash) {
-        if (encodedData == null || encodedData.isEmpty() || !isWynntilsLoaded()) {
+        if (encodedData == null || encodedData.isEmpty() || !WynntilsMod.isLoaded()) {
             return Optional.empty();
         }
         try {

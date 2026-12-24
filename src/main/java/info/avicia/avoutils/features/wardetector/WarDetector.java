@@ -7,6 +7,7 @@ import com.wynntils.utils.type.RangedValue;
 import info.avicia.avoutils.AvoUtilsMod;
 import info.avicia.avoutils.core.util.PlayerUtil;
 import info.avicia.avoutils.core.util.UsernameResolver;
+import info.avicia.avoutils.core.util.WynntilsMod;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -65,6 +66,7 @@ public final class WarDetector {
     private static final Pattern TERRITORY_CAPTURED = Pattern.compile("(?i)Territory\\s+Captured");
     private static final Pattern WAR_LOST = Pattern.compile("(?i)lost\\s+the\\s+war\\s+for");
 
+    private final Supplier<BattleSnapshot> battleSupplier;
     private final BooleanSupplier currentlyInWarCheck;
     private final Supplier<List<String>> nearbyPlayersSupplier;
     private final Supplier<String> selfNameSupplier;
@@ -76,18 +78,22 @@ public final class WarDetector {
     private final Set<String> activeWarrers = new LinkedHashSet<>();
     private boolean submissionSent;
     private long warDisappearedAt;
+    private boolean failureLogged;
 
     public WarDetector() {
         this(
+                WynntilsMod.isLoaded() ? WynntilsBridge::poll : () -> null,
                 WynntilsBridge::hasActiveTowerBar,
                 WarDetector::collectNearbyPlayers,
                 WarDetector::localUsername);
     }
 
     WarDetector(
+            Supplier<BattleSnapshot> battleSupplier,
             BooleanSupplier currentlyInWarCheck,
             Supplier<List<String>> nearbyPlayersSupplier,
             Supplier<String> selfNameSupplier) {
+        this.battleSupplier = battleSupplier;
         this.currentlyInWarCheck = currentlyInWarCheck;
         this.nearbyPlayersSupplier = nearbyPlayersSupplier;
         this.selfNameSupplier = selfNameSupplier;
@@ -99,9 +105,14 @@ public final class WarDetector {
 
     public synchronized void tick() {
         try {
-            updateState(System.currentTimeMillis(), WynntilsBridge.poll());
-        } catch (Throwable ignored) {
-            // Wynntils not present; war detection unavailable
+            updateState(System.currentTimeMillis(), battleSupplier.get());
+        } catch (Exception | LinkageError e) {
+            // Usually a Wynntils update that changed what is read here, so the next ticks fail as well
+            if (!failureLogged) {
+                failureLogged = true;
+                AvoUtilsMod.LOGGER.error("[AvoUtils] [WarDetector] Couldn't read the war from Wynntils, so wars may not"
+                        + " be reported. This is only logged once.", e);
+            }
         }
     }
 

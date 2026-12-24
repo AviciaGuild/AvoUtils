@@ -10,7 +10,8 @@ import org.java_websocket.handshake.ServerHandshake;
 import java.net.URI;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.IntConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * WebSocket client connecting to the AvoUtils API gateway
@@ -21,14 +22,21 @@ public class AvoWebSocketClient extends WebSocketClient {
     private static final int PROTOCOL_ERROR_CLOSE_CODE = 1002;
     public static final int AUTH_FAILURE_CLOSE_CODE = 4001;
     public static final int UNSUPPORTED_VERSION_CLOSE_CODE = 4026;
+    /** The close reason when the server answers the handshake with another HTTP status than 101. */
+    private static final Pattern REFUSED_HANDSHAKE = Pattern.compile("Invalid status code received: (\\d{3})");
+
+    public interface CloseListener {
+        /** {@code sessionRefused}: the backend didn't accept the session token, so it takes a new login. */
+        void onClose(int code, boolean sessionRefused);
+    }
 
     private final BiConsumer<String, JsonObject> eventHandler;
     private final Runnable onOpenCallback;
-    private final IntConsumer onCloseCallback;
+    private final CloseListener onCloseCallback;
 
     public AvoWebSocketClient(URI serverUri, Map<String, String> httpHeaders,
                               BiConsumer<String, JsonObject> eventHandler,
-                              Runnable onOpenCallback, IntConsumer onCloseCallback) {
+                              Runnable onOpenCallback, CloseListener onCloseCallback) {
         super(serverUri, httpHeaders);
         setDaemon(true);
         setConnectionLostTimeout(30);
@@ -65,13 +73,23 @@ public class AvoWebSocketClient extends WebSocketClient {
     @Override
     public void onClose(int code, String reason, boolean remote) {
         AvoUtilsMod.LOGGER.info("[AvoUtils] [WebSocket] Connection closed. Code: {}, Reason: {}, Remote: {}", code, reason, remote);
-        if (code == AUTH_FAILURE_CLOSE_CODE || code == PROTOCOL_ERROR_CLOSE_CODE) {
+        boolean sessionRefused = isSessionRefused(code, reason);
+        if (sessionRefused) {
             AvoUtilsMod.LOGGER.warn("[AvoUtils] [WebSocket] Auth failure or protocol error (code={}). Invalidating session token.", code);
             AvoAuthService.getInstance().invalidateToken();
         }
         if (onCloseCallback != null) {
-            onCloseCallback.accept(code);
+            onCloseCallback.onClose(code, sessionRefused);
         }
+    }
+
+    /** A refused handshake is only about the session if its status is 401: the backend can also be starting or busy. */
+    private static boolean isSessionRefused(int code, String reason) {
+        if (code != PROTOCOL_ERROR_CLOSE_CODE) {
+            return code == AUTH_FAILURE_CLOSE_CODE;
+        }
+        Matcher status = REFUSED_HANDSHAKE.matcher(reason != null ? reason : "");
+        return !status.find() || status.group(1).equals("401");
     }
 
     @Override

@@ -31,6 +31,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -68,8 +69,8 @@ public class ModrinthUpdateChecker {
     // ── Update check ────────────────────────────────────────────────────
 
     /**
-     * Queries Modrinth for the latest release version compatible with the
-     * current Minecraft version and Fabric loader.
+     * Queries Modrinth for the latest version compatible with the current
+     * Minecraft version and Fabric loader.
      */
     public CompletableFuture<UpdateCheckResult> checkForUpdate() {
         if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
@@ -81,7 +82,7 @@ public class ModrinthUpdateChecker {
             try {
                 return doCheck();
             } catch (Exception e) {
-                throw new RuntimeException("Update check failed", e);
+                throw new CompletionException(e);
             }
         });
     }
@@ -114,25 +115,26 @@ public class ModrinthUpdateChecker {
     }
 
     /**
-     * Parses the Modrinth version list response and finds the latest stable
-     * release that is newer than the current version.
+     * Parses the Modrinth version list response and finds the latest release
+     * that is newer than the current version. Whoever runs a beta gets newer
+     * betas too.
      */
     UpdateCheckResult parseVersionResponse(String json, String currentVersion) {
         JsonArray versions = JsonParser.parseString(json).getAsJsonArray();
+        boolean betasToo = isPrerelease(currentVersion);
 
         for (JsonElement element : versions) {
             JsonObject version = element.getAsJsonObject();
 
             String versionType = version.get("version_type").getAsString();
-            if (!"release".equals(versionType)) {
+            if (!"release".equals(versionType) && !(betasToo && "beta".equals(versionType))) {
                 continue;
             }
 
             String versionNumber = version.get("version_number").getAsString();
 
             if (!isNewer(versionNumber, currentVersion)) {
-                // Versions are ordered newest-first; if this one isn't newer, none after will be
-                return UpdateCheckResult.upToDate(currentVersion);
+                continue;
             }
 
             // Find the primary file
@@ -193,6 +195,14 @@ public class ModrinthUpdateChecker {
         }
     }
 
+    private static boolean isPrerelease(String version) {
+        try {
+            return SemanticVersion.parse(version).getPrereleaseKey().isPresent();
+        } catch (VersionParsingException e) {
+            return false;
+        }
+    }
+
     // ── Download ────────────────────────────────────────────────────────
 
     /**
@@ -206,7 +216,7 @@ public class ModrinthUpdateChecker {
             try {
                 return doDownload(result);
             } catch (Exception e) {
-                throw new RuntimeException("Update download failed", e);
+                throw new CompletionException(e);
             }
         });
     }

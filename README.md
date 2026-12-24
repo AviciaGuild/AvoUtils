@@ -58,6 +58,10 @@ The compiled jar will be at `build/libs/avoutils-<version>.jar`.
 
 To test without installing the jar, run `./gradlew runClient`, or in VS Code run `./gradlew vscode` once and start the "Minecraft Client" launch configuration (debugging this way lets you hot-swap code changes). [DevAuth](https://github.com/DJtheRedstoner/DevAuth) signs the dev client into your Microsoft account so it can join Wynncraft. To turn DevAuth off, set `devauth=false` in `local.properties`.
 
+Local builds get version `1.0.0`, which is too old for the backend's chat bridge connection. To use it, set a newer version, with the quotes: `./gradlew runClient "-Pmod_version=2.0.0-beta.2+test"`.
+
+`./gradlew test` runs the tests. `./gradlew benchmark` prints how long code that runs every frame takes, before and after it was made faster.
+
 ---
 
 ### Release Workflow

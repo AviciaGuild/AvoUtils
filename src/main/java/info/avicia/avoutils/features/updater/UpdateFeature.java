@@ -6,6 +6,7 @@ import info.avicia.avoutils.core.AvoFeature;
 import info.avicia.avoutils.core.command.AvoCommands;
 import info.avicia.avoutils.core.config.ModConfig;
 import info.avicia.avoutils.core.util.ClientVersion;
+import info.avicia.avoutils.core.util.ErrorText;
 import info.avicia.avoutils.core.util.WynnPillUtil;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -34,11 +35,12 @@ public class UpdateFeature implements AvoFeature {
     public enum UpdateState {
         UNCHECKED,
         CHECKING,
+        CHECK_FAILED,
         UP_TO_DATE,
         UPDATE_AVAILABLE,
         DOWNLOADING,
-        READY_TO_RESTART,
-        ERROR
+        DOWNLOAD_FAILED,
+        READY_TO_RESTART
     }
 
     private final ModrinthUpdateChecker checker;
@@ -147,14 +149,13 @@ public class UpdateFeature implements AvoFeature {
     }
 
     public CompletableFuture<UpdateCheckResult> checkForUpdate(boolean force) {
-        if (!force && lastResult.get() != null) {
-            return CompletableFuture.completedFuture(lastResult.get());
-        }
-
         if (!force) {
             CompletableFuture<UpdateCheckResult> running = inFlightCheck.get();
             if (running != null && !running.isDone()) {
                 return running;
+            }
+            if (lastResult.get() != null) {
+                return CompletableFuture.completedFuture(lastResult.get());
             }
         }
 
@@ -164,9 +165,9 @@ public class UpdateFeature implements AvoFeature {
             state.set(result.updateAvailable() ? UpdateState.UPDATE_AVAILABLE : UpdateState.UP_TO_DATE);
             return result;
         }).exceptionally(ex -> {
-            state.set(UpdateState.ERROR);
-            String msg = ex.getCause() != null ? ex.getCause().getMessage() : ex.getMessage();
+            String msg = ErrorText.of(ex);
             errorMessage.set(msg);
+            state.set(UpdateState.CHECK_FAILED);
             AvoUtilsMod.LOGGER.warn("[AvoUtils] [Updater] Check failed: {}", msg);
             return null;
         });
@@ -177,7 +178,7 @@ public class UpdateFeature implements AvoFeature {
     }
 
     /**
-     * Downloads the latest update and applies it.
+     * Downloads the latest update and applies it; also to try again after a failed download.
      * On Unix the jar is swapped immediately; on Windows, it is staged for
      * installation on game exit via a helper process.
      */
@@ -194,10 +195,8 @@ public class UpdateFeature implements AvoFeature {
             return CompletableFuture.completedFuture(null);
         }
 
-        if (!state.compareAndSet(UpdateState.UPDATE_AVAILABLE, UpdateState.DOWNLOADING)) {
-            if (state.get() == UpdateState.DOWNLOADING) {
-                sendChatMessage("Download already in progress...", ChatFormatting.GRAY);
-            }
+        if (state.getAndSet(UpdateState.DOWNLOADING) == UpdateState.DOWNLOADING) {
+            sendChatMessage("Download already in progress...", ChatFormatting.GRAY);
             return CompletableFuture.completedFuture(null);
         }
         MutableComponent downloadingMsg = WynnPillUtil.createPrefixedPill("AvoUtils", false)
@@ -212,11 +211,11 @@ public class UpdateFeature implements AvoFeature {
             state.set(UpdateState.READY_TO_RESTART);
             sendUpdateDownloadedMessage(result.latestVersion());
         }).exceptionally(ex -> {
-            state.set(UpdateState.ERROR);
-            String msg = ex.getCause() != null ? ex.getCause().getMessage() : ex.getMessage();
+            String msg = ErrorText.of(ex);
             errorMessage.set(msg);
+            state.set(UpdateState.DOWNLOAD_FAILED);
             AvoUtilsMod.LOGGER.error("[AvoUtils] [Updater] Download failed: {}", msg);
-            sendErrorMessage("Update failed: " + msg);
+            sendChatMessage(buildDownloadFailedMessage(msg));
             return null;
         });
     }
@@ -253,7 +252,7 @@ public class UpdateFeature implements AvoFeature {
         }
         checkForUpdate(force).thenAccept(result -> {
             if (result == null) {
-                sendErrorMessage("Failed to check for updates.");
+                sendCheckFailedMessage();
             } else if (result.updateAvailable()) {
                 sendUpdateAvailableMessage(result);
             } else {
@@ -274,11 +273,13 @@ public class UpdateFeature implements AvoFeature {
         }
 
         checkForUpdate().thenAccept(result -> {
-            if (result == null || !result.updateAvailable()) {
+            if (result == null) {
+                sendCheckFailedMessage();
+            } else if (result.updateAvailable()) {
+                downloadAndApplyUpdate();
+            } else {
                 sendChatMessage("No update available.", ChatFormatting.GRAY);
-                return;
             }
-            downloadAndApplyUpdate();
         });
     }
 
@@ -359,6 +360,13 @@ public class UpdateFeature implements AvoFeature {
                         "/avo update download", "Click to update"));
     }
 
+    static MutableComponent buildDownloadFailedMessage(String reason) {
+        return WynnPillUtil.createPrefixedPill("AvoUtils", true)
+                .append(Component.literal("Update failed: " + reason + " ").withStyle(ChatFormatting.RED))
+                .append(WynnPillUtil.createClickable("RETRY", ChatFormatting.GREEN, ChatFormatting.BLACK,
+                        "/avo update download", "Click to try again"));
+    }
+
     static MutableComponent buildUpToDateMessage(String currentVersion) {
         return WynnPillUtil.createPrefixedPill("AvoUtils", false)
                 .append(Component.literal("You are running the latest version (").withStyle(ChatFormatting.GRAY))
@@ -384,6 +392,10 @@ public class UpdateFeature implements AvoFeature {
      */
     public static void sendChatMessage(String text, ChatFormatting color) {
         sendFeedbackMessage(text, color, false);
+    }
+
+    private void sendCheckFailedMessage() {
+        sendErrorMessage("Failed to check for updates: " + getErrorMessage());
     }
 
     public static void sendErrorMessage(String text) {

@@ -1,6 +1,6 @@
 import json
 import urllib.request
-import ssl
+from getpass import getpass
 
 def build_emojis_map(data):
     emojis_map = {}
@@ -40,11 +40,9 @@ def export_emojis(guild_id, bot_token, output_file='src/main/resources/assets/av
     req.add_header('Authorization', f'Bot {bot_token}')
     req.add_header('User-Agent', 'DiscordEmojiExporter (1.0)')
 
-    context = ssl._create_unverified_context()
-
     try:
         print("Fetching emojis from Discord API...")
-        with urllib.request.urlopen(req, context=context) as response:
+        with urllib.request.urlopen(req) as response:
             if response.status == 200:
                 data = json.loads(response.read().decode())
                 emojis_map, animated_count, duplicate_count = build_emojis_map(data)
@@ -61,7 +59,7 @@ def export_emojis(guild_id, bot_token, output_file='src/main/resources/assets/av
 
 if __name__ == '__main__':
     guild = input("Enter Discord Server ID: ").strip()
-    token = input("Enter Discord Bot Token: ").strip()
+    token = getpass("Enter Discord Bot Token (not shown while you type): ").strip()
     if not guild or not token:
         print("Guild ID and Bot Token are required.")
     else:
