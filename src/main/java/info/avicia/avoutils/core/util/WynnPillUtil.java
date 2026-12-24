@@ -92,10 +92,8 @@ public final class WynnPillUtil {
         sendToPlayer(msg);
     }
 
-    /**
-     * Sends a not-a-member feedback message with the given error text.
-     */
-    public static void sendNotMemberFeedback(String pillLabel, String message) {
+    /** Sends why something didn't work: "[pill] message", in red. */
+    public static void sendErrorFeedback(String pillLabel, String message) {
         MutableComponent msg = createPrefixedPill(pillLabel, true)
                 .append(Component.literal(message).withStyle(ChatFormatting.RED));
         sendToPlayer(msg);

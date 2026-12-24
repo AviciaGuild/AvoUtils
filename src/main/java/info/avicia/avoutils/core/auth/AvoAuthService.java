@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import info.avicia.avoutils.core.api.AvoApiClient;
 import info.avicia.avoutils.core.config.ModConfig;
+import info.avicia.avoutils.core.util.ErrorText;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 
@@ -101,7 +103,8 @@ public class AvoAuthService {
 
     /**
      * Resolves guild membership status, returning immediately if cached,
-     * or fetching a session token asynchronously to check membership.
+     * or logging in asynchronously to check membership. If that doesn't work,
+     * the future fails: then it isn't known, which is not the same as no.
      */
     public CompletableFuture<Boolean> resolveGuildMembership() {
         synchronized (authLock) {
@@ -109,36 +112,31 @@ public class AvoAuthService {
                 return CompletableFuture.completedFuture(cachedGuildMember);
             }
         }
-        return getSessionToken()
-                .thenApply(token -> isGuildMember())
-                .exceptionally(ex -> false);
+        return getSessionToken().thenApply(token -> {
+            Boolean guildMember = cachedGuildMember;
+            if (guildMember == null) {
+                throw new IllegalStateException("the login was interrupted, try again");
+            }
+            return guildMember;
+        });
     }
 
     /**
-     * Executes the appropriate callback based on guild membership.
+     * Executes the appropriate callback based on guild membership; {@code onUnknown}
+     * gets the reason if it can't be checked.
      * If cached, runs immediately on the calling thread.
      * If not cached, asynchronously resolves membership and dispatches the callback
      * on the Minecraft client thread (if available) or the async completion thread.
      */
-    public void runIfGuildMember(Runnable onAuthorized, Runnable onDenied) {
-        if (isGuildMember()) {
-            if (onAuthorized != null) {
-                onAuthorized.run();
-            }
+    public void runIfGuildMember(Runnable onAuthorized, Runnable onDenied, Consumer<String> onUnknown) {
+        Boolean known = getCachedGuildMember();
+        if (known != null) {
+            (known ? onAuthorized : onDenied).run();
             return;
         }
-        if (getCachedGuildMember() != null) {
-            if (onDenied != null) {
-                onDenied.run();
-            }
-            return;
-        }
-        CompletableFuture<Boolean> future = resolveGuildMembership();
-        future.thenAccept(isMember -> {
-            Runnable action = Boolean.TRUE.equals(isMember) ? onAuthorized : onDenied;
-            if (action == null) {
-                return;
-            }
+        resolveGuildMembership().whenComplete((isMember, error) -> {
+            Runnable action = error != null ? () -> onUnknown.accept(ErrorText.of(error))
+                    : isMember ? onAuthorized : onDenied;
             Minecraft client = Minecraft.getInstance();
             if (client != null) {
                 client.execute(action);
@@ -177,9 +175,7 @@ public class AvoAuthService {
                 synchronized (authLock) {
                     activeAuthFuture = null;
                 }
-                Throwable cause = ex.getCause();
-                String msg = cause != null ? cause.getMessage() : ex.getMessage();
-                throw new RuntimeException(msg, ex);
+                throw new RuntimeException(ErrorText.of(ex), ex);
             });
             return activeAuthFuture;
         }

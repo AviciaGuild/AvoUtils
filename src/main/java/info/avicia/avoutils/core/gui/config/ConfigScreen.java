@@ -17,6 +17,7 @@ import info.avicia.avoutils.core.gui.FlatToggleWidget;
 import info.avicia.avoutils.core.gui.ModalHost;
 import info.avicia.avoutils.core.gui.ScrollViewport;
 import info.avicia.avoutils.core.gui.UiStyle;
+import info.avicia.avoutils.core.util.WynnPillUtil;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy;
 import info.avicia.avoutils.features.updater.UpdateCheckResult;
 import info.avicia.avoutils.features.updater.UpdateFeature;
@@ -114,7 +115,8 @@ public class ConfigScreen extends Screen {
 
         // Check for updates if unchecked or checking so update button appears once check completes
         if (updateFeature != null) {
-            if (WynncraftServerPolicy.isNetworkingAllowed() && (updateState == UpdateFeature.UpdateState.UNCHECKED || updateState == UpdateFeature.UpdateState.CHECKING)) {
+            boolean networkingAllowed = WynncraftServerPolicy.isNetworkingAllowed();
+            if (networkingAllowed && (updateState == UpdateFeature.UpdateState.UNCHECKED || updateState == UpdateFeature.UpdateState.CHECKING)) {
                 updateFeature.checkForUpdate().thenAccept(res -> {
                     Minecraft mc = Minecraft.getInstance();
                     mc.execute(() -> {
@@ -125,27 +127,34 @@ public class ConfigScreen extends Screen {
                 });
             }
 
-            // Show update button when update is available, or restart button when ready
-            if (updateState == UpdateFeature.UpdateState.UPDATE_AVAILABLE) {
-                UpdateCheckResult result = updateFeature.getLastCheckResult();
-                String label = result != null ? "Update to v" + result.latestVersion() : "Update";
-                addScrolling(new FlatButtonWidget(
-                        cardRight - 110, actionY, 100, 18,
-                        Component.literal(label),
-                        () -> {
-                            this.onClose();
-                            updateFeature.downloadAndApplyUpdate();
-                        }
-                ));
-            } else if (updateState == UpdateFeature.UpdateState.READY_TO_RESTART) {
-                addScrolling(new FlatButtonWidget(
-                        cardRight - 110, actionY, 100, 18,
-                        Component.literal("Restart Now"),
-                        () -> {
-                            this.onClose();
-                            updateFeature.requestRestart();
-                        }
-                ));
+            // Update or restart when that's possible, or try again after a failure
+            switch (updateState) {
+                case UPDATE_AVAILABLE -> {
+                    UpdateCheckResult result = updateFeature.getLastCheckResult();
+                    addUpdateButton(result != null ? "Update to v" + result.latestVersion() : "Update", actionY,
+                            () -> {
+                                this.onClose();
+                                updateFeature.downloadAndApplyUpdate();
+                            });
+                }
+                case READY_TO_RESTART -> addUpdateButton("Restart Now", actionY, () -> {
+                    this.onClose();
+                    updateFeature.requestRestart();
+                });
+                case CHECK_FAILED -> {
+                    if (networkingAllowed) {
+                        addUpdateButton("Try Again", actionY, () -> {
+                            updateFeature.checkForUpdate(true);
+                            this.rebuildWidgets();
+                        });
+                    }
+                }
+                case DOWNLOAD_FAILED -> addUpdateButton("Try Again", actionY, () -> {
+                    this.onClose();
+                    updateFeature.downloadAndApplyUpdate();
+                });
+                default -> {
+                }
             }
         }
 
@@ -158,6 +167,10 @@ public class ConfigScreen extends Screen {
 
         viewport.update(layout.viewportTop(), layout.viewportBottom(), layout.contentHeight());
         modalHost.resize(minecraft, width, height);
+    }
+
+    private void addUpdateButton(String label, int y, Runnable onPress) {
+        addScrolling(new FlatButtonWidget(width - SIDE_PADDING - 110, y, 100, 18, Component.literal(label), onPress));
     }
 
     /**
@@ -217,9 +230,13 @@ public class ConfigScreen extends Screen {
                 CompatibilityHelper.drawTextWithShadow(context, font,
                         Component.literal("\u00a7aUpdate ready — restart to apply"),
                         cardLeft + 16, statusY, 0xFFFFFFFF);
-            } else if (updateState == UpdateFeature.UpdateState.ERROR) {
+            } else if (updateState == UpdateFeature.UpdateState.CHECK_FAILED) {
                 CompatibilityHelper.drawTextWithShadow(context, font,
                         Component.literal("\u00a7cUpdate check failed"),
+                        cardLeft + 16, statusY, 0xFFFFFFFF);
+            } else if (updateState == UpdateFeature.UpdateState.DOWNLOAD_FAILED) {
+                CompatibilityHelper.drawTextWithShadow(context, font,
+                        Component.literal("\u00a7cUpdate download failed"),
                         cardLeft + 16, statusY, 0xFFFFFFFF);
             }
         }
@@ -387,7 +404,8 @@ public class ConfigScreen extends Screen {
         return state == UpdateFeature.UpdateState.UPDATE_AVAILABLE
                 || state == UpdateFeature.UpdateState.READY_TO_RESTART
                 || state == UpdateFeature.UpdateState.DOWNLOADING
-                || state == UpdateFeature.UpdateState.ERROR;
+                || state == UpdateFeature.UpdateState.CHECK_FAILED
+                || state == UpdateFeature.UpdateState.DOWNLOAD_FAILED;
     }
 
     /**
@@ -397,7 +415,10 @@ public class ConfigScreen extends Screen {
     private AbstractWidget createControl(Setting setting, int cardRight, int rowY) {
         return switch (setting) {
             case ToggleSetting toggle -> new FlatToggleWidget(cardRight - 40, rowY, 30, 16, toggle.get(config),
-                    checked -> toggle.change(config, checked, this::updateControls, this::updateControls));
+                    checked -> toggle.change(config, checked, this::updateControls, message -> {
+                        WynnPillUtil.sendErrorFeedback("AvoUtils", message);
+                        updateControls();
+                    }));
             case SliderSetting slider -> new FlatSliderWidget(cardRight - 170, rowY + 3, 120, 10,
                     slider.min(), slider.max(), slider.get(config),
                     value -> { slider.set(config, value); unsavedChanges = true; });

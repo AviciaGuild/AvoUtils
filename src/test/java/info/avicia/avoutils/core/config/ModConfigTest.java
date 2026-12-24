@@ -84,6 +84,33 @@ class ModConfigTest {
     }
 
     @Test
+    void loadKeepsAFileThatCannotBeRead() throws Exception {
+        Path configPath = tempDir.resolve("avoutils.json");
+        String missingComma = "{\"chatBridgeColor\": \"#123456\"\n \"chatBridgeEnabled\": false}";
+        Files.writeString(configPath, missingComma);
+
+        ModConfig config = ModConfig.load(configPath);
+
+        assertEquals("#55FFFF", config.chatBridgeColor);
+        assertEquals(missingComma, Files.readString(tempDir.resolve("avoutils.json.broken")));
+        // The defaults are saved, so the next start works again
+        assertTrue(Files.readString(configPath).contains("#55FFFF"));
+    }
+
+    @Test
+    void loadDoesNotOverwriteAFileThatItCannotKeep() throws Exception {
+        Path configPath = tempDir.resolve("avoutils.json");
+        Files.writeString(configPath, "not json");
+        // A folder with something in it is in the way of the copy
+        Files.createDirectories(tempDir.resolve("avoutils.json.broken").resolve("folder"));
+
+        ModConfig config = ModConfig.load(configPath);
+
+        assertTrue(config.chatBridgeEnabled);
+        assertEquals("not json", Files.readString(configPath));
+    }
+
+    @Test
     void saveWritesJsonThatRoundTrips() throws Exception {
         Path configPath = tempDir.resolve("avoutils.json");
         ModConfig config = new ModConfig();

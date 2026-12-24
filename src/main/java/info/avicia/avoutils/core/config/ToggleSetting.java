@@ -75,11 +75,15 @@ public record ToggleSetting(
     /**
      * Turns the setting on or off, saves the config and runs the change hook, then {@code onChanged}.
      * Turning on a guild-only setting checks membership first, which can finish later on the client
-     * thread. Non-members get {@code onDenied} instead, and nothing changes.
+     * thread. If the player isn't a member, or that can't be checked, nothing changes and {@code onRefused}
+     * gets the message to show.
      */
-    public void change(ModConfig config, boolean on, Runnable onChanged, Runnable onDenied) {
+    public void change(ModConfig config, boolean on, Runnable onChanged, Consumer<String> onRefused) {
         if (on && isGuildOnly()) {
-            AvoAuthService.getInstance().runIfGuildMember(() -> apply(config, true, onChanged), onDenied);
+            AvoAuthService.getInstance().runIfGuildMember(
+                    () -> apply(config, true, onChanged),
+                    () -> onRefused.accept(notMemberMessage),
+                    reason -> onRefused.accept("Couldn't check if you're in Avicia: " + reason));
         } else {
             apply(config, on, onChanged);
         }

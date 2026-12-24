@@ -8,7 +8,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -120,6 +122,28 @@ class ModrinthUpdateCheckerTest {
         assertEquals("1.2.0", result.latestVersion());
         assertEquals("https://cdn.modrinth.com/release.jar", result.downloadUrl());
         assertEquals("release512", result.sha512Hash());
+    }
+
+    @Test
+    void parseVersionResponseOffersBetasToWhoeverRunsOne() {
+        String versions = versions("release 1.2.3", "alpha 2.0.0-alpha.1", "beta 2.0.0-beta.2", "beta 2.0.0-beta.1");
+
+        UpdateCheckResult onBeta = checker.parseVersionResponse(versions, "2.0.0-beta.1");
+        assertTrue(onBeta.updateAvailable());
+        assertEquals("2.0.0-beta.2", onBeta.latestVersion());
+
+        assertFalse(checker.parseVersionResponse(versions, "2.0.0-beta.2").updateAvailable());
+        assertFalse(checker.parseVersionResponse(versions, "1.2.3").updateAvailable());
+        assertEquals("2.0.0", checker.parseVersionResponse(versions("release 2.0.0", "beta 2.0.0-beta.2"),
+                "2.0.0-beta.2").latestVersion());
+    }
+
+    /** Modrinth's reply for versions like "beta 2.0.0-beta.1". */
+    private static String versions(String... typesAndNumbers) {
+        return Arrays.stream(typesAndNumbers).map(version -> version.split(" ")).map(version -> """
+                {"version_type": "%1$s", "version_number": "%2$s", "files": [
+                  {"url": "https://cdn.modrinth.com/%2$s.jar", "filename": "avoutils-%2$s.jar", "primary": true, "size": 1}
+                ]}""".formatted(version[0], version[1])).collect(Collectors.joining(",", "[", "]"));
     }
 
     @Test

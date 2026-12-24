@@ -61,12 +61,31 @@ dependencies {
 }
 
 test {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags 'benchmark'
+    }
     testLogging {
         events "passed", "failed", "skipped"
         exceptionFormat = "full"
     }
     finalizedBy jacocoTestReport
+}
+
+tasks.register('benchmark', Test) {
+    group = 'verification'
+    description = 'Prints how long code that runs every frame takes, before and after it was made faster.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'benchmark'
+    }
+    testLogging {
+        events "failed"
+        exceptionFormat = "full"
+        showStandardStreams = true
+    }
+    jacoco.enabled = false
+    outputs.upToDateWhen { false }
 }
 
 jacocoTestReport {

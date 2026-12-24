@@ -51,7 +51,7 @@ public abstract class AbstractContainerScreenMixin {
             if (mod != null) {
                 GuildStorageFeature notifier = mod.getFeature(GuildStorageFeature.class);
                 if (notifier != null) {
-                    notifier.onContainerRender(getMenu());
+                    notifier.onContainerRender(getMenu(), avoutils$self().getTitle());
                 }
             }
         } catch (Exception e) {

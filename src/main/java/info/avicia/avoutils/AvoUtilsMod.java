@@ -26,6 +26,8 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public class AvoUtilsMod implements ClientModInitializer {
     public static final String MOD_ID = "avoutils";
@@ -47,22 +49,17 @@ public class AvoUtilsMod implements ClientModInitializer {
         AvoAuthService.initialize(config);
         AvoWebSocketManager.initialize(config);
 
-        // Register mod features
-        registerFeature(new PartyFinderFeature());
-        registerFeature(new AnniPartyFeature());
-        registerFeature(new EmojiFeature());
-        registerFeature(new ChatBridgeFeature());
-        registerFeature(new WarDetectorFeature());
-        registerFeature(new GuildStorageFeature());
-        registerFeature(new RewardsFeature());
-        registerFeature(new AllySnapshotFeature());
-        registerFeature(new AllyRaidsFeature());
-        registerFeature(new UpdateFeature());
-
-        // Initialize all registered features
-        for (AvoFeature feature : features) {
-            feature.initialize(config);
-        }
+        // Start the mod features
+        startFeature(PartyFinderFeature::new);
+        startFeature(AnniPartyFeature::new);
+        startFeature(EmojiFeature::new);
+        startFeature(ChatBridgeFeature::new);
+        startFeature(WarDetectorFeature::new);
+        startFeature(GuildStorageFeature::new);
+        startFeature(RewardsFeature::new);
+        startFeature(AllySnapshotFeature::new);
+        startFeature(AllyRaidsFeature::new);
+        startFeature(UpdateFeature::new);
 
         // Initialize server policy tracking
         WynncraftServerPolicy.initialize();
@@ -84,12 +81,28 @@ public class AvoUtilsMod implements ClientModInitializer {
             InGamePartyTracker.getInstance().reset();
         }
         for (AvoFeature feature : features) {
-            feature.onServerScopeChanged(newScope);
+            runSafely(feature, f -> f.onServerScopeChanged(newScope));
         }
     }
 
-    private void registerFeature(AvoFeature feature) {
-        features.add(feature);
+    /** Creates and initializes a feature. One that fails is left out, so the game and the other features still start. */
+    void startFeature(Supplier<AvoFeature> constructor) {
+        try {
+            AvoFeature feature = constructor.get();
+            feature.initialize(config);
+            features.add(feature);
+        } catch (Exception | LinkageError e) {
+            LOGGER.error("[AvoUtils] A feature couldn't start, so it's off", e);
+        }
+    }
+
+    /** Runs {@code action} for one feature and logs its error, so the game and the other features go on. */
+    private static <T extends AvoFeature> void runSafely(T feature, Consumer<T> action) {
+        try {
+            action.accept(feature);
+        } catch (Exception | LinkageError e) {
+            LOGGER.error("[AvoUtils] Error in {}", feature.getClass().getSimpleName(), e);
+        }
     }
 
     public static AvoUtilsMod getInstance() {
@@ -109,5 +122,13 @@ public class AvoUtilsMod implements ClientModInitializer {
             }
         }
         return null;
+    }
+
+    /** Runs {@code action} with a feature, if it's there. Its error is logged and goes no further. */
+    public <T extends AvoFeature> void withFeature(Class<T> featureClass, Consumer<T> action) {
+        T feature = getFeature(featureClass);
+        if (feature != null) {
+            runSafely(feature, action);
+        }
     }
 }

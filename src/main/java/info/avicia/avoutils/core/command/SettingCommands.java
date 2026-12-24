@@ -63,7 +63,7 @@ public final class SettingCommands {
         ToggleSetting.ChatCommand command = toggle.chatCommand();
         toggle.change(config, !toggle.get(config),
                 () -> WynnPillUtil.sendToggleFeedback(command.pill(), command.feedbackPrefix(), toggle.get(config)),
-                () -> WynnPillUtil.sendNotMemberFeedback(command.pill(), toggle.notMemberMessage()));
+                message -> WynnPillUtil.sendErrorFeedback(command.pill(), message));
         return 1;
     }
 }

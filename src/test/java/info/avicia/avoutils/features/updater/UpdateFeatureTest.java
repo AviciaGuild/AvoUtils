@@ -3,6 +3,7 @@ package info.avicia.avoutils.features.updater;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -79,9 +80,54 @@ class UpdateFeatureTest {
         UpdateCheckResult res = feature.checkForUpdate().join();
 
         assertNull(res);
-        assertEquals(UpdateFeature.UpdateState.ERROR, feature.getState());
+        assertEquals(UpdateFeature.UpdateState.CHECK_FAILED, feature.getState());
         assertNotNull(feature.getErrorMessage());
         assertTrue(feature.getErrorMessage().contains("Modrinth is down"));
+    }
+
+    @Test
+    void aFailedDownloadCanBeTriedAgain() {
+        findUpdate();
+        when(checker.downloadUpdate(any())).thenReturn(CompletableFuture.failedFuture(new IOException("timed out")));
+
+        feature.handleDownloadCommand();
+        assertEquals(UpdateFeature.UpdateState.DOWNLOAD_FAILED, feature.getState());
+        assertEquals("timed out", feature.getErrorMessage());
+
+        feature.handleDownloadCommand();
+        feature.downloadAndApplyUpdate();
+        verify(checker, times(3)).downloadUpdate(any());
+    }
+
+    @Test
+    void aFailedCheckDoesntBlockTheUpdateFoundEarlier() {
+        findUpdate();
+        when(checker.checkForUpdate()).thenReturn(CompletableFuture.failedFuture(new IOException("Modrinth is down")));
+        feature.checkForUpdate(true).join();
+        when(checker.downloadUpdate(any())).thenReturn(new CompletableFuture<>());
+
+        feature.handleDownloadCommand();
+
+        assertEquals(UpdateFeature.UpdateState.DOWNLOADING, feature.getState());
+    }
+
+    @Test
+    void aRunningDownloadIsNotStartedTwice() {
+        findUpdate();
+        when(checker.downloadUpdate(any())).thenReturn(new CompletableFuture<>());
+
+        feature.downloadAndApplyUpdate();
+        feature.downloadAndApplyUpdate();
+
+        verify(checker, times(1)).downloadUpdate(any());
+    }
+
+    private void findUpdate() {
+        when(checker.checkForUpdate()).thenReturn(CompletableFuture.completedFuture(new UpdateCheckResult(
+                true, "1.0.0", "1.1.0",
+                "https://example.com/mod.jar", "sha512",
+                "avoutils-1.1.0.jar", 12345, "Changelog")));
+        feature.checkForUpdate().join();
     }
 
     @Test
@@ -124,6 +170,17 @@ class UpdateFeatureTest {
         inFlight.complete(result);
 
         assertEquals(result, future1.join());
+    }
+
+    /** Otherwise the settings screen, which rebuilds itself when the check is done, would keep doing so. */
+    @Test
+    void aForcedCheckIsReturnedWhileItRunsInsteadOfTheLastResult() {
+        findUpdate();
+        when(checker.checkForUpdate()).thenReturn(new CompletableFuture<>());
+
+        CompletableFuture<UpdateCheckResult> forced = feature.checkForUpdate(true);
+
+        assertSame(forced, feature.checkForUpdate());
     }
 
     @Test
@@ -221,6 +278,18 @@ class UpdateFeatureTest {
         assertTrue(updatePill.isPresent());
         assertInstanceOf(net.minecraft.network.chat.ClickEvent.RunCommand.class, updatePill.get().getStyle().getClickEvent());
         assertEquals("/avo update download", ((net.minecraft.network.chat.ClickEvent.RunCommand) updatePill.get().getStyle().getClickEvent()).command());
+    }
+
+    @Test
+    void buildDownloadFailedMessageSaysWhyAndOffersToRetry() {
+        var msg = UpdateFeature.buildDownloadFailedMessage("timed out");
+
+        assertTrue(msg.getString().contains("Update failed: timed out "));
+        var retryPill = msg.getSiblings().stream()
+                .filter(s -> s.getStyle().getClickEvent() != null)
+                .findFirst().orElseThrow();
+        assertEquals(new net.minecraft.network.chat.ClickEvent.RunCommand("/avo update download"),
+                retryPill.getStyle().getClickEvent());
     }
 
     @Test

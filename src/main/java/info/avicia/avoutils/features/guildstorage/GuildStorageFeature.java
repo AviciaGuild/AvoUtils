@@ -15,33 +15,36 @@ import info.avicia.avoutils.core.util.PlayerUtil;
 import info.avicia.avoutils.core.util.WynnPillUtil;
 import info.avicia.avoutils.core.util.WynncraftServerPolicy.Scope;
 import info.avicia.avoutils.core.websocket.AvoWebSocketManager;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import java.util.List;
+import java.util.function.LongConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Tracks guild emerald/aspect storage and notifies on configurable threshold
- * crossings. Receives data from three sources:
- *   Menu scanning: absolute counts from item lore on the member list menu, while the player has it open
+ * crossings. Receives data from three sources, which {@link StorageCount} makes one count of:
+ *   Menu scanning: absolute counts from item lore on the member list menu, when the server sends its items
  *   Chat deltas: raid rewards (+emeralds/+aspects) and reward grants (-emeralds/-aspects)
  *   Remote snapshots: crowdsourced via AvoBot WebSocket relay
  */
 public class GuildStorageFeature implements AvoFeature {
 
     private static final String EVT_GUILD_STORAGE = "guild_storage_snapshot";
-    private static final long PUBLISH_INTERVAL_MS = 1_000L;
-    private static final long LOCAL_AUTHORITY_WINDOW_MS = 5_000L;
     private static final long RAID_DEDUPE_MS = 5_000L;
 
-    // ── Menu lore patterns ──────────────────────────────────────────────
+    // ── Menu patterns ───────────────────────────────────────────────────
+    /** The guild's own menus are titled "Avicia: Members", "Avicia: Diplomacy" and so on. */
+    private static final String GUILD_MENU_PREFIX = "Avicia: ";
     private static final Pattern EMERALDS_PATTERN =
             Pattern.compile("(?i)^emeralds:\\s*([\\d, ]+)\\s*/\\s*([\\d, ]+)$");
     private static final Pattern ASPECTS_PATTERN =
@@ -52,21 +55,12 @@ public class GuildStorageFeature implements AvoFeature {
     private final Deduplicator raidDeduper = new Deduplicator(RAID_DEDUPE_MS);
 
     // ── Tracked state ───────────────────────────────────────────────────
-    private long emeraldCurrent = -1;
-    private long emeraldMax = -1;
-    private long aspectCurrent = -1;
-    private long aspectMax = -1;
+    private final StorageCount count = new StorageCount();
+    private final MenuChangeDetector menuChanges = new MenuChangeDetector();
 
+    // Kept by reset(), so storage that stays full alerts once per game session and not at every login
     private boolean emeraldNotified;
     private boolean aspectNotified;
-
-    // ── Publish debounce ────────────────────────────────────────────────
-    private long lastPublishedEmeraldCurrent = -1;
-    private long lastPublishedEmeraldMax = -1;
-    private long lastPublishedAspectCurrent = -1;
-    private long lastPublishedAspectMax = -1;
-    private long lastPublishTimeMs;
-    private long lastObservedLocallyAtMs;
 
     public boolean isGuildMember() {
         return AvoAuthService.getInstance().isGuildMember();
@@ -96,16 +90,17 @@ public class GuildStorageFeature implements AvoFeature {
         AvoWebSocketManager.getInstance().registerListener(EVT_GUILD_STORAGE, json -> {
             if (!isActive()) return;
             try {
-                applyRemoteSnapshot(
+                onRemoteSnapshot(new StorageSnapshot(
                         json.get("emerald_current").getAsLong(),
                         json.get("emerald_max").getAsLong(),
                         json.get("aspect_current").getAsLong(),
-                        json.get("aspect_max").getAsLong());
+                        json.get("aspect_max").getAsLong()));
             } catch (Exception e) {
                 AvoUtilsMod.LOGGER.warn("[AvoUtils] [GuildStorage] Malformed remote snapshot", e);
             }
         });
 
+        ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
 
         AvoUtilsMod.LOGGER.info("[AvoUtils] [GuildStorage] Initialized. Emerald threshold: {}%, Aspect threshold: {}%",
@@ -114,16 +109,28 @@ public class GuildStorageFeature implements AvoFeature {
 
     // ── Menu scanning (called from AbstractContainerScreenMixin) ────────
 
-    public void onContainerRender(AbstractContainerMenu handler) {
+    public void onContainerRender(AbstractContainerMenu handler, Component title) {
         if (!isActive() || handler == null) return;
         if (Minecraft.getInstance().player == null) return;
+        scanMenu(handler.slots, title);
+    }
 
-        StorageSnapshot snapshot = extractSnapshot(handler);
+    /**
+     * Runs every frame that a menu is open, and reading all its items takes milliseconds. So it only reads the guild's
+     * own menus, and only when the server has sent items.
+     */
+    void scanMenu(List<Slot> slots, Component title) {
+        if (!menuChanges.hasNewItems(slots) || !isGuildMenu(title)) return;
+
+        StorageSnapshot snapshot = extractSnapshot(slots);
         if (snapshot == null) return;
 
-        lastObservedLocallyAtMs = System.currentTimeMillis();
-        applyAbsoluteState(snapshot.emeraldCurrent, snapshot.emeraldMax,
-                snapshot.aspectCurrent, snapshot.aspectMax);
+        updateCount(now -> count.readFromMenu(snapshot, now));
+    }
+
+    static boolean isGuildMenu(Component title) {
+        return title != null && PacketTextNormalizer.normalizeForParsing(title.getString())
+                .regionMatches(true, 0, GUILD_MENU_PREFIX, 0, GUILD_MENU_PREFIX.length());
     }
 
     // ── Chat delta consumers ────────────────────────────────────────────
@@ -151,121 +158,88 @@ public class GuildStorageFeature implements AvoFeature {
 
     public void onRaidDelta(int emeralds, int aspects) {
         if (!isActive() || !isSeeded()) return;
-        applyDelta(emeralds, aspects);
+        updateCount(now -> count.addFromChat(emeralds, aspects, now));
     }
 
     public void onRewardDelta(long emeraldDelta, long aspectDelta) {
         if (!isActive() || !isSeeded()) return;
-        applyDelta(emeraldDelta, aspectDelta);
+        updateCount(now -> count.addFromChat(emeraldDelta, aspectDelta, now));
     }
 
     // ── State mutation ──────────────────────────────────────────────────
 
-    private void applyAbsoluteState(long emCur, long emMax, long asCur, long asMax) {
-        boolean changed = emCur != emeraldCurrent || emMax != emeraldMax
-                || asCur != aspectCurrent || asMax != aspectMax;
-
-        if (changed) {
-            checkAndNotify(emCur, emMax, asCur, asMax);
-            emeraldCurrent = emCur;
-            emeraldMax = emMax;
-            aspectCurrent = asCur;
-            aspectMax = asMax;
-            resetFlagsIfBelow();
-        }
-        publishIfChanged();
-    }
-
-    private void applyDelta(long emeraldDelta, long aspectDelta) {
-        if (emeraldCurrent < 0) return;
-
-        long newEmCur = Math.max(0, emeraldCurrent + emeraldDelta);
-        long newAsCur = Math.max(0, aspectCurrent + aspectDelta);
-
-        checkAndNotify(newEmCur, emeraldMax, newAsCur, aspectMax);
-        emeraldCurrent = newEmCur;
-        aspectCurrent = newAsCur;
-        resetFlagsIfBelow();
-        publishIfChanged();
-    }
-
-    private void applyRemoteSnapshot(long emCur, long emMax, long asCur, long asMax) {
+    void onRemoteSnapshot(StorageSnapshot snapshot) {
         if (!isActive()) return;
+        updateCount(now -> count.receiveShared(snapshot, now));
+        AvoUtilsMod.LOGGER.debug("[AvoUtils] [GuildStorage] Received {}, count is now {}", snapshot, count.total());
+    }
 
-        long ageMs = System.currentTimeMillis() - lastObservedLocallyAtMs;
-        if (ageMs >= 0 && ageMs <= LOCAL_AUTHORITY_WINDOW_MS) return;
+    /** Every client tick. */
+    void tick() {
+        if (!isActive()) return;
+        updateCount(count::settle);
+        shareCount();
+    }
 
-        applyAbsoluteState(emCur, emMax, asCur, asMax);
-        AvoUtilsMod.LOGGER.debug("[AvoUtils] [GuildStorage] Applied remote snapshot emerald={}/{} aspect={}/{}",
-                emCur, emMax, asCur, asMax);
+    /** Runs {@code change} on the count with the current time, and alerts if that takes it over a threshold. */
+    private void updateCount(LongConsumer change) {
+        StorageSnapshot before = count.total();
+        change.accept(System.currentTimeMillis());
+        StorageSnapshot after = count.total();
+        if (after != null && !after.equals(before)) {
+            checkAndNotify(before, after);
+        }
     }
 
     private boolean isSeeded() {
-        return emeraldCurrent >= 0 && emeraldMax > 0 && aspectCurrent >= 0 && aspectMax > 0;
+        return count.total() != null;
     }
 
     // ── Threshold checks ────────────────────────────────────────────────
 
-    private void checkAndNotify(long emCur, long emMax, long asCur, long asMax) {
-        if (emeraldCurrent >= 0 && emMax > 0) {
-            double prevFrac = emeraldMax > 0 ? (double) emeraldCurrent / emeraldMax : 0;
-            double currFrac = (double) emCur / emMax;
-            double thresh = config.guildStorageEmeraldThresholdPercent / 100.0;
-            if (prevFrac < thresh && currFrac >= thresh && !emeraldNotified) {
-                notifyThreshold("Emeralds", emCur, emMax, config.guildStorageEmeraldThresholdPercent);
-                emeraldNotified = true;
-            }
-        }
-        if (aspectCurrent >= 0 && asMax > 0) {
-            double prevFrac = aspectMax > 0 ? (double) aspectCurrent / aspectMax : 0;
-            double currFrac = (double) asCur / asMax;
-            double thresh = config.guildStorageAspectThresholdPercent / 100.0;
-            if (prevFrac < thresh && currFrac >= thresh && !aspectNotified) {
-                notifyThreshold("Aspects", asCur, asMax, config.guildStorageAspectThresholdPercent);
-                aspectNotified = true;
-            }
-        }
+    /** {@code before} is null for the first count after a login, which alerts too if it's over a threshold already. */
+    private void checkAndNotify(StorageSnapshot before, StorageSnapshot after) {
+        emeraldNotified = notifyIfReached("Emeralds", emeraldNotified, config.guildStorageEmeraldThresholdPercent,
+                before != null ? fraction(before.emeraldCurrent, before.emeraldMax) : 0,
+                fraction(after.emeraldCurrent, after.emeraldMax));
+        aspectNotified = notifyIfReached("Aspects", aspectNotified, config.guildStorageAspectThresholdPercent,
+                before != null ? fraction(before.aspectCurrent, before.aspectMax) : 0,
+                fraction(after.aspectCurrent, after.aspectMax));
     }
 
-    private void resetFlagsIfBelow() {
-        double emThresh = config.guildStorageEmeraldThresholdPercent / 100.0;
-        double emFrac = emeraldMax > 0 ? (double) emeraldCurrent / emeraldMax : 0;
-        if (emFrac < emThresh) emeraldNotified = false;
-
-        double asThresh = config.guildStorageAspectThresholdPercent / 100.0;
-        double asFrac = aspectMax > 0 ? (double) aspectCurrent / aspectMax : 0;
-        if (asFrac < asThresh) aspectNotified = false;
+    /** Alerts if the threshold was crossed and there was no alert yet. Returns whether there has been one since. */
+    private boolean notifyIfReached(String resourceName, boolean notified, int thresholdPercent,
+                                    double before, double after) {
+        double threshold = thresholdPercent / 100.0;
+        if (after < threshold) return false;
+        if (notified || before >= threshold) return notified;
+        notifyThreshold(resourceName, thresholdPercent);
+        return true;
     }
 
-    // ── Publishing ──────────────────────────────────────────────────────
+    private static double fraction(long current, long max) {
+        return max > 0 ? (double) current / max : 0;
+    }
 
-    private void publishIfChanged() {
-        boolean changed = emeraldCurrent != lastPublishedEmeraldCurrent
-                || emeraldMax != lastPublishedEmeraldMax
-                || aspectCurrent != lastPublishedAspectCurrent
-                || aspectMax != lastPublishedAspectMax;
-        if (!changed) return;
+    // ── Sharing ─────────────────────────────────────────────────────────
 
-        long now = System.currentTimeMillis();
-        if (now - lastPublishTimeMs < PUBLISH_INTERVAL_MS) return;
+    private void shareCount() {
+        AvoWebSocketManager socket = AvoWebSocketManager.getInstance();
+        if (!socket.isConnected()) return;
+        StorageSnapshot total = count.nextToShare(System.currentTimeMillis());
+        if (total == null) return;
 
         JsonObject payload = new JsonObject();
-        payload.addProperty("emerald_current", emeraldCurrent);
-        payload.addProperty("emerald_max", emeraldMax);
-        payload.addProperty("aspect_current", aspectCurrent);
-        payload.addProperty("aspect_max", aspectMax);
-        AvoWebSocketManager.getInstance().sendEvent(EVT_GUILD_STORAGE, payload);
-
-        lastPublishedEmeraldCurrent = emeraldCurrent;
-        lastPublishedEmeraldMax = emeraldMax;
-        lastPublishedAspectCurrent = aspectCurrent;
-        lastPublishedAspectMax = aspectMax;
-        lastPublishTimeMs = now;
+        payload.addProperty("emerald_current", total.emeraldCurrent);
+        payload.addProperty("emerald_max", total.emeraldMax);
+        payload.addProperty("aspect_current", total.aspectCurrent);
+        payload.addProperty("aspect_max", total.aspectMax);
+        socket.sendEvent(EVT_GUILD_STORAGE, payload);
     }
 
     // ── Notification ────────────────────────────────────────────────────
 
-    private void notifyThreshold(String resourceName, long current, long max, int thresholdPercent) {
+    private void notifyThreshold(String resourceName, int thresholdPercent) {
         if (!areNotifsEnabled()) return;
         Component message = WynnPillUtil.createPrefixedPill("AvoUtils", false)
                 .append(Component.literal(resourceName).withStyle(ChatFormatting.GOLD))
@@ -291,19 +265,15 @@ public class GuildStorageFeature implements AvoFeature {
     }
 
     public void reset() {
-        emeraldCurrent = -1; emeraldMax = -1;
-        aspectCurrent = -1; aspectMax = -1;
-        emeraldNotified = false; aspectNotified = false;
-        lastPublishedEmeraldCurrent = -1; lastPublishedEmeraldMax = -1;
-        lastPublishedAspectCurrent = -1; lastPublishedAspectMax = -1;
-        lastPublishTimeMs = 0; lastObservedLocallyAtMs = 0;
+        count.reset();
+        menuChanges.reset();
     }
 
     // ── Menu snapshot extraction ────────────────────────────────────────
 
-    static StorageSnapshot extractSnapshot(AbstractContainerMenu handler) {
-        for (Slot slot : handler.slots) {
-            if (slot == null || !slot.hasItem()) continue;
+    static StorageSnapshot extractSnapshot(List<Slot> slots) {
+        for (Slot slot : slots) {
+            if (slot == null || slot.container instanceof Inventory || !slot.hasItem()) continue;
             StorageSnapshot snapshot = parseSnapshot(slot.getItem());
             if (snapshot != null) return snapshot;
         }
@@ -342,5 +312,16 @@ public class GuildStorageFeature implements AvoFeature {
         }
     }
 
-    record StorageSnapshot(long emeraldCurrent, long emeraldMax, long aspectCurrent, long aspectMax) {}
+    record StorageSnapshot(long emeraldCurrent, long emeraldMax, long aspectCurrent, long aspectMax) {
+
+        /** The storage after adding this much, or removing it if negative. It can't be less than empty or more than full. */
+        StorageSnapshot plus(long emeralds, long aspects) {
+            return new StorageSnapshot(add(emeraldCurrent, emeralds, emeraldMax), emeraldMax,
+                    add(aspectCurrent, aspects, aspectMax), aspectMax);
+        }
+
+        private static long add(long current, long amount, long max) {
+            return Math.clamp(current + amount, 0, Math.max(current, max));
+        }
+    }
 }
